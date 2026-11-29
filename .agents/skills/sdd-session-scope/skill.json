@@ -1,0 +1,21 @@
+{
+  "$schema": "https://schema.apm.dev/skill/v1.0.0",
+  "name": "sdd-session-scope",
+  "displayName": "RiseGen — SDD session scope",
+  "packageId": "@holding-central-ai-assets/sdd-session-scope",
+  "version": "1.0.0",
+  "description": "Bind a Speckit or BMAD implementation session to one phase, task range, or story goal, and hand off the rest in the same terminal when requesting_session is none.",
+  "author": "RiseGen AI",
+  "license": "MIT",
+  "repository": "https://github.com/marcvlima/holding-central-ai-assets",
+  "keywords": ["speckit", "bmad", "sdd", "session", "handoff"],
+  "mainDocument": "SKILL.md",
+  "skillGuide": "SKILL.md",
+  "documents": { "skillGuide": "SKILL.md" },
+  "apm": {
+    "type": "workflow-skill",
+    "category": "agent-workflow",
+    "tier": "core",
+    "compatibility": { "minVersion": "1.0.0", "platforms": ["vscode", "web", "api", "cli"] }
+  }
+}

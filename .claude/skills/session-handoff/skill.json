@@ -1,0 +1,39 @@
+{
+  "$schema": "https://schema.apm.dev/skill/v1.0.0",
+  "name": "session-handoff",
+  "displayName": "RiseGen \u2014 Session Handoff",
+  "packageId": "@holding-central-ai-assets/session-handoff",
+  "version": "1.2.0",
+  "description": "The RiseGen session-handoff protocol (/session-handoff): update the memory-bank topic, persist every touched repo, write a recoverable delta under session-handoffs/ in this repo, and open the next session as a tab in the same Ptyxis when requesting_session is none. Companion of @holding-central-ai-assets/memory-bank and @holding-central-ai-assets/gen-session-recovery.",
+  "author": "RiseGen AI",
+  "license": "MIT",
+  "repository": "https://github.com/marcvlima/holding-central-ai-assets",
+  "keywords": [
+    "handoff",
+    "session",
+    "continuation",
+    "memory-bank",
+    "risegen",
+    "agents"
+  ],
+  "mainDocument": "SKILL.md",
+  "skillGuide": "SKILL.md",
+  "documents": {
+    "skillGuide": "SKILL.md",
+    "memoryBankConvention": "../memory-bank/SKILL.md"
+  },
+  "apm": {
+    "type": "workflow-skill",
+    "category": "agent-workflow",
+    "tier": "core",
+    "compatibility": {
+      "minVersion": "1.0.0",
+      "platforms": [
+        "vscode",
+        "web",
+        "api",
+        "cli"
+      ]
+    }
+  }
+}
