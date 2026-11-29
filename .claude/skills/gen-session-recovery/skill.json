@@ -1,0 +1,21 @@
+{
+  "$schema": "https://schema.apm.dev/skill/v1.0.0",
+  "name": "gen-session-recovery",
+  "displayName": "RiseGen — gen session recovery",
+  "packageId": "@holding-central-ai-assets/gen-session-recovery",
+  "version": "1.0.0",
+  "description": "Reopen interrupted gen sessions, and open a handoff continuation, as one tab each in the Ptyxis that owns the caller. Never another terminal.",
+  "author": "RiseGen AI",
+  "license": "MIT",
+  "repository": "https://github.com/marcvlima/holding-central-ai-assets",
+  "keywords": ["gen", "ptyxis", "session", "handoff", "recovery"],
+  "mainDocument": "SKILL.md",
+  "skillGuide": "SKILL.md",
+  "documents": { "skillGuide": "SKILL.md" },
+  "apm": {
+    "type": "workflow-skill",
+    "category": "agent-workflow",
+    "tier": "core",
+    "compatibility": { "minVersion": "1.0.0", "platforms": ["vscode", "web", "api", "cli"] }
+  }
+}
