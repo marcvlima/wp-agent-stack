@@ -1,5 +1,5 @@
 {
   "name": "speckit-abg-bridge",
-  "version": "0.1.0",
-  "description": "Convert Spec Kit specs/NNN artifacts into an ABG tree draft for the plan-decomposition gate (hub ADR 0084); never applies, never writes backlog status"
+  "version": "0.2.0",
+  "description": "Convert Spec Kit specs/NNN artifacts into an ABG tree draft for the plan-decomposition gate (hub ADR 0085); never applies, never writes backlog status"
 }

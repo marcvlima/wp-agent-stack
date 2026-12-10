@@ -5,12 +5,12 @@ description: >
   DRAFT for the plan-decomposition gate. MANDATORY bridge between Spec Kit
   output and ABG structure — never apply, never write backlog status from
   tasks.md checkboxes. Use after /speckit-plan or /speckit-tasks, before any
-  ABG write, in every RiseGen repo (hub ADR 0084).
+  ABG write, in every RiseGen repo (hub ADR 0085).
 ---
 
 # Skill: speckit-abg-bridge — Spec Kit artifacts → ABG tree draft (never applies)
 
-Canonical rule: **hub ADR 0084**. Spec Kit is the spec-authoring front-end;
+Canonical rule: **hub ADR 0085**. Spec Kit is the spec-authoring front-end;
 ABG (via A2A only) remains the sole source of truth for backlog structure,
 status and evidence. This skill is the only sanctioned path from
 `specs/NNN-*/` to backlog structure.
@@ -58,8 +58,10 @@ unreviewed**) and `report.md` (gap list). `--feature-dir` defaults to
 - **Task per open `tasks.md` checkbox** ← grouped by `[USn]` label;
   description, detected file paths and gate commands embedded; `## Premise`,
   `## Gate`, `## DoD` emitted as `<TODO>` placeholders the drafting model
-  MUST fill before review. Done `[x]` tasks are skipped (they are history,
-  not backlog).
+  MUST fill before review. Spec Kit `[P]` markers are preserved as a
+  `## Parallel` declaration (ADR 0086 — planning maximizes task
+  independence; execution is per-task subagents). Done `[x]` tasks are
+  skipped (they are history, not backlog).
 - Tasks without `[USn]` (Setup/Foundational/Polish phases) are reported as
   gaps — place them under a Feature-level story or handle manually.
 

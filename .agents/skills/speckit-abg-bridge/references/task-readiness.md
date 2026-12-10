@@ -17,6 +17,16 @@ reports violations; treat warnings as blockers.
 - Bounded one-commit scope. If it needs two commits or two repos, split it.
 - `## DoD` — observable done condition.
 
+## `## Parallel` (ADR 0086 — SHOULD, not yet fail-closed)
+
+Every Task SHOULD declare `## Parallel`: the sibling tasks it may run
+alongside, or `serialized — <named dependency>`. Only real dependencies
+justify serialization — shared file, generated artifact, ordering
+constraint; convenience ordering is not a dependency. The orchestrator uses
+this to build parallel execution waves (one `execute`-tier subagent per
+task). Undeclared serialization is a TOP-review finding, not a readiness
+blocker — until ABG policy promotes it.
+
 ## Forbidden judgment vocabulary (case-insensitive)
 
 `as needed` · `as appropriate` · `appropriately` · `properly` ·

@@ -11,7 +11,7 @@ Reads specs/NNN-name/{spec.md,plan.md,tasks.md,...} and emits:
 
 This tool writes NOTHING to ABG. It is a mechanical extractor; all judgment
 (altitude, readiness, parent choice) stays with the reviewing model per
-hub ADR 0084 / OM section 10.
+hub ADRs 0085-0086 / OM sections 10.5-10.6.
 
 Usage:
   speckit_abg_bridge.py [--feature-dir specs/001-foo] [--repo owner/repo]
@@ -163,7 +163,13 @@ def task_body(t, repo):
         lines += ["", "## Files", *[f"- `{f}`" for f in files]]
     if cmds:
         lines += ["", "## Commands seen in spec", *[f"- `{c}`" for c in cmds]]
-    lines += ["", "## Non-goals", "- <TODO>"]
+    lines += ["", "## Parallel",
+              ("parallel-safe per Spec Kit [P] marker — may run alongside "
+               "other [P] tasks in the same phase once disjoint file scope "
+               "is confirmed" if t["parallel"] else
+               "serialized — Spec Kit phase ordering; confirm at draft time "
+               "whether a real dependency exists (ADR 0086)"),
+              "", "## Non-goals", "- <TODO>"]
     return "\n".join(lines), {"files": files, "cmds": cmds, "judgment": judgment}
 
 
@@ -203,7 +209,7 @@ def feature_body(title, desc, uris, parent):
         "## Summary",
         f"Spec Kit feature '{title}' becomes backlog structure through the "
         "speckit-abg-bridge draft + plan-decomposition review gate (hub ADR "
-        "0084). Spec artifacts are committed under specs/ and referenced by "
+        "0085). Spec artifacts are committed under specs/ and referenced by "
         "spec_uris; ABG remains the only source of truth for structure, "
         "status and evidence. " + (desc or ""),
         "## Acceptance",
@@ -221,7 +227,7 @@ def feature_body(title, desc, uris, parent):
         "## References",
         *[f"- {u}" for u in uris],
         "- https://github.com/lakenbeach/risegen-hub/blob/main/docs/decisions/"
-        "0084-speckit-spec-authoring-front-end-abg-pipeline.md",
+        "0085-speckit-spec-authoring-front-end-abg-pipeline.md",
     ])
 
 
