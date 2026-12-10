@@ -1,0 +1,23 @@
+# .specify/extensions.yml — OPTIONAL Spec Kit hooks for the speckit-abg-bridge.
+# Copy to the repo root after `specify init`. Every hook is optional:true and
+# dry-run only: the bridge writes specs/NNN-*/abg-draft/ locally and NEVER
+# calls ABG write ops. Applying the draft stays a human/agent decision via
+# plan-decomposition (hub ADR 0084).
+#
+# Hook command names use dots; agents map them to /speckit-<name> skills.
+# The bridge itself is a script, not a speckit command — hooks below invoke
+# the holding skill `speckit-abg-bridge`, which runs the script.
+
+hooks:
+  after_plan:
+    - extension: risegen-abg
+      command: speckit.abg-bridge.dry-run
+      description: Emit ABG tree draft + gap report for the current feature (local files only)
+      prompt: "Run speckit-abg-bridge in dry-run mode for the current specs/ feature directory and report the gap list. Do NOT call any ABG write op."
+      optional: true
+  after_tasks:
+    - extension: risegen-abg
+      command: speckit.abg-bridge.dry-run
+      description: Re-emit ABG tree draft after tasks.md is generated (local files only)
+      prompt: "Re-run speckit-abg-bridge in dry-run mode for the current specs/ feature directory and report the gap list. Do NOT call any ABG write op."
+      optional: true
