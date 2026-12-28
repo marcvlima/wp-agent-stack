@@ -3,7 +3,7 @@
   "name": "session-handoff",
   "displayName": "RiseGen \u2014 Session Handoff",
   "packageId": "@holding-central-ai-assets/session-handoff",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "description": "The RiseGen session-handoff protocol (/session-handoff): update the memory-bank topic, persist every touched repo, write a recoverable delta under session-handoffs/ in this repo, and open the next session as a tab in the same Ptyxis when requesting_session is none. Companion of @holding-central-ai-assets/memory-bank and @holding-central-ai-assets/gen-session-recovery.",
   "author": "RiseGen AI",
   "license": "MIT",
