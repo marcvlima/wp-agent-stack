@@ -1,6 +1,7 @@
 ---
 name: product-operations-council
-description: Convene the Product Operations Council — MoE-gated deliberation ("all
+description: >-
+  Convene the Product Operations Council — MoE-gated deliberation ("all
   hear, few speak") by 12 world-class product seats covering the entire product
   lifecycle: product strategy, continuous discovery, jobs-to-be-done demand,
   market & competitive intelligence, product metrics & analytics, experimentation

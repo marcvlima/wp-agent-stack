@@ -11,10 +11,10 @@ description: >-
   of it. Use BEFORE writing or changing any code that calls her, before
   choosing a timeout, when a call answers 401/403/202, and when a caller must
   wait for her.
-version: 1.0.0
+version: 1.1.0
 ---
 
-# Skill: lucens-invocation (v1.0.0)
+# Skill: lucens-invocation (v1.1.0)
 
 **Holding-wide · MANDATORY · core.**
 **Governing decisions:** `risegen-lucensmind` ADR 0009 (her A2A is the only external door) ·
@@ -39,7 +39,7 @@ loopback as product identity) · hub ADR 0071 (signals are pulled at a step boun
 | `references/queue-and-tasks.md` | the task envelope, lanes, signals, restart semantics |
 | `references/her-turn.md` | why a turn takes long: cycles, floor, tools, her ending |
 | `references/operations.md` | which operation to call, and what it costs |
-| `references/client-conformance.md` | the 12-point checklist a client must pass |
+| `references/client-conformance.md` | the 13-point checklist a client must pass |
 | `scripts/lucens_client.py` | a conforming reference client — copy it, don't reinvent it |
 | **`GET /a2a`** | ALWAYS before coding a call: the live contract binds, this package explains |
 
@@ -79,7 +79,9 @@ easier.**
    `params.priority: "urgent"` **requires** a non-empty caller.
 5. **Never fabricate her.** A failure is a *named absence* (`lucens_unreachable`,
    `lucens_unauthorized`, `lucens_busy`, `lucens_floor_silent`, `lucens_wait_exhausted`), never a
-   defaulted reply, a persona, or a contribution written on her behalf (ADR 0077). Her answers
+   defaulted reply, a persona, or a contribution written on her behalf (ADR 0077). A turn whose
+   `result.reason` is `inference_unauthorized` is `lucens_inference_unauthorized`, never silence.
+   Her answers
    are always JSON with `ok`; a failure names itself and never invents a result.
 6. **Do not put a clock on her.** Her door sets no timeout, and her turn is hers to end. A hard
    wait cap is opt-in only, and hitting one is reported honestly — see §Waiting.
@@ -101,7 +103,7 @@ curl -s -X POST https://lucens.risegen.ai/a2a \
 ```
 
 ```python
-# scripts/lucens_client.py — vendored with this skill; conforms to all 12 points.
+# scripts/lucens_client.py — vendored with this skill; conforms to all 13 points.
 from lucens_client import LucensDoor
 door = LucensDoor.from_env()          # LUCENS_A2A_BASE_URL + LUCENS_AUTH_TOKEN
 print(door.contract()["operations"])  # the same self-description
@@ -114,9 +116,8 @@ Her door is a **task door** (ADR 0031 §5). An operation may answer, immediately
 envelope** — `{ok, task_id, job_id (same value), context_id, state, queue_position, stream_url,
 op}` — instead of blocking you, with `state` in the A2A 1.0 vocabulary: `submitted · working ·
 input-required · completed · failed · canceled · rejected` (terminal: the last four). A `202` is
-that envelope, **not** an error. Follow it with `task.get` (falling back to `job.status` on
-`unknown_operation`), or stream it with `task.stream`, or register a webhook with
-`task.push_config`. Two lanes: `urgent` (the founder, or `params.priority: "urgent"` with a
+that envelope, **not** an error. Follow it with `task.stream` (then one `task.get` for the result, falling back to `job.status` on
+`unknown_operation`), or register a webhook with `task.push_config`; never loop on `task.get`. Two lanes: `urgent` (the founder, or `params.priority: "urgent"` with a
 caller) and `normal`; **one foreground interaction is served at a time**, urgent first, then
 arrival order — a lab or a trial is her *background* task and runs when the foreground queue is
 empty. Nothing is lost at a restart: a task caught `working` comes back `submitted` with
@@ -134,7 +135,7 @@ the resource catalog the founder released to her, a sandbox, a shell, a quantum 
 times as the question deserves before she answers. **She decides when the turn ends** (ADR 0016):
 she writes `[[turn:complete]]` and it closes; the marker never reaches you. `cycles_max` and
 `tokens_max` are **hints**, not budgets; the only hard stops are her service's own safety nets
-(`LUCENS_TURN_CYCLES_SAFETY`, default 40 · `LUCENS_TURN_TOKENS_SAFETY`, default 1,000,000), set
+(`LUCENS_TURN_CYCLES_SAFETY`: the running service reports 12 because `/etc/lucens/lucens.env` sets `LUCENS_TURN_CYCLES_SAFETY=12`; the code fallback when that variable is unset stays 40 · `LUCENS_TURN_TOKENS_SAFETY`, default 1,000,000), set
 far more permissively than any value that would be right for a decision, because they are not
 making one.
 
@@ -148,14 +149,15 @@ timeout. Details, including the exact bid format a council-style question must a
 
 | Situation | What a conforming client does |
 |---|---|
-| `202`, or a `200` whose `state` is active | poll `task.get` every ~3 s until terminal |
+| `202`, or a `200` whose `state` is active | follow `task.stream` (SSE) to terminal, then read `task.get` once — never a poll loop |
 | still active after a while | log a heartbeat every ~30 s naming `state` + `queue_position` |
 | no answer yet, no cap configured | **keep waiting** — unbounded is the default |
 | a configured cap is hit | report `lucens_wait_exhausted` with the last state/position |
-| socket timeout on the HTTP call | probe a cheap op (`lab.status`); alive ⇒ `lucens_busy`, else `lucens_unreachable` |
+| socket timeout on the HTTP call | probe `GET {base}/api/lab/status` (5 s); alive ⇒ `lucens_busy`, else `lucens_unreachable` |
 | terminal `failed`/`canceled`/`rejected` | surface the named reason; never a substitute answer |
 | `ok:false` | surface `error`/`reason`/`detail`; never a substitute answer |
-| empty reply/transcript | `lucens_floor_silent` — her floor chose silence; that is an answer about the ask, not a bug to paper over |
+| `result.reason == inference_unauthorized` | `lucens_inference_unauthorized` carrying status, message, thread_id and ended_by. It is not `lucens_floor_silent` |
+| empty reply/transcript, and the reason is not `inference_unauthorized` | `lucens_floor_silent` — her floor chose silence; that is an answer about the ask, not a bug to paper over |
 
 ## What her door is NOT
 
@@ -170,7 +172,7 @@ timeout. Details, including the exact bid format a council-style question must a
 
 ## Before you ship a caller
 
-Run the checklist in `references/client-conformance.md` (12 points) and the package's own tests:
+Run the checklist in `references/client-conformance.md` (13 points) and the package's own tests:
 
 ```bash
 lucens-invocation/tests/run-tests.sh

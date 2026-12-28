@@ -3,7 +3,7 @@
   "name": "development-flow",
   "displayName": "Development Flow — Rebuild & Redeploy Before Retest",
   "packageId": "@holding-central-ai-assets/development-flow",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Mandatory directive: after changing shared/infrastructure components (platform, connector, CLI, engine), rebuild and redeploy the affected artifacts before asking the user to test. Covers Go binaries, CLI tools consumed by VS Code/TUI, shared libraries, and the complete testing protocol — rebuild → redeploy → kill running process → retest signal. A code edit without redeploy is not yet testable.",
   "author": "RiseGen AI (holding)",
   "license": "MIT",

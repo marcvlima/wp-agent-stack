@@ -64,3 +64,7 @@ Lucens's backlog for `quantum_computing`, `ontologies` and `logic` — whose pre
 gen and are redeployed. The iteration has no cap: it runs until the request is fulfilled.
 
 Read the skill BEFORE arming, before the first dispatch, on every halt, and before any close.
+
+## Canonical skills are installed, never edited here
+
+Skills listed in `apm.yml` come from `marcvlima/holding-central-ai-assets`, pinned by tag and recorded in `apm.lock.yaml`. Change a skill there, raise its version, then run `scripts/apm_update_consumer.py <this checkout> --push` from that repository. The `skills-lock` workflow fails when a committed copy differs from the lock.

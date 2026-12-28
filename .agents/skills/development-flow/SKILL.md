@@ -1,3 +1,11 @@
+---
+name: development-flow
+description: >
+  Directive for any agent working across repositories: after changing shared/infrastructure
+  components (platform, connector, CLI, engine), rebuild and redeploy the affected artifacts
+  before asking the user to test. A code edit without redeploy is not yet testable.
+---
+
 # Development Flow — Rebuild & Redeploy Before Retest
 
 Directive for any agent working across repositories: **after changing shared/infrastructure
@@ -19,10 +27,31 @@ recorded on disk (`plan-guard reconcile` / reconciliation log).
 
 1. **plan-guard** green when a plan is active (`plan-guard run` → `status` valid YES)  
 2. **quality-guard** green (paired tests)  
-3. **rebuild + redeploy** (this skill)  
+3. **rebuild + redeploy** (this skill) + **`redeploy-guard` green** (fail-closed)  
 4. only then signal the user to retest  
 
 Binary + skill: `plan-guard` / `plan-fidelity` in `holding-central-ai-assets`.
+
+### Redeploy gate (risegen-code — hooks enforce; skill teaches)
+
+When deploy-relevant paths change (`cmd/rgai/**`, `src/plugin/**`, `vscode/**`, …),
+agents **must not** claim retest-ready until:
+
+```bash
+CGO_ENABLED=0 go build -trimpath -o ./rgai ./cmd/rgai
+cp -f ./rgai ~/.local/bin/rgai && rgai install
+# optional full suite:
+# RGAI_DEPLOY_ALLOW_DIRTY=1 scripts/validate-product-deploy.sh
+redeploy-guard run          # writes .risegen/redeploy-gate.json
+redeploy-guard status       # must print valid: YES
+```
+
+- **Stop hook** blocks when the gate is red (missing/stale marker, hash mismatch).
+- **Commit-class PreToolUse** denies `git commit` while the gate is red for deploy work.
+- Override (human/founder only, logged): `REDEPLOY_GUARD_OVERRIDE=<reason>`.
+- Non-deploy dirty (docs-only, memory-bank-only) → gate **skip** (not required).
+
+See `docs/plans/2026-08-08-redeploy-guard-enforcement.md`.
 
 ## Why this exists
 

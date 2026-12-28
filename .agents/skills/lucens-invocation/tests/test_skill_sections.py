@@ -123,9 +123,15 @@ class NonNegotiablesTest(unittest.TestCase):
     def test_no_agent_writes_into_her_mind(self):
         self.assertIn("ADR 0077", SKILL)
 
-    def test_conformance_has_twelve_points(self):
+    def test_conformance_has_thirteen_points(self):
         rows = re.findall(r"^\| (\d+) \| ", CONF, re.M)
-        self.assertEqual([int(r) for r in rows], list(range(1, 13)))
+        self.assertEqual([int(r) for r in rows], list(range(1, 14)))
+
+    def test_no_client_polls_and_the_probe_is_the_rest_read(self):
+        self.assertIn("never loops on `task.get`", CONF)
+        self.assertIn("GET {base}/api/lab/status", SKILL)
+        self.assertNotIn("(`lab.status`)", SKILL)
+        self.assertIn("api/queue/stream", QUEUE)
 
     def test_contract_is_the_authority_not_this_package(self):
         self.assertIn("GET /a2a", SKILL)

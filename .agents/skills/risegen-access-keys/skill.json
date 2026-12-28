@@ -3,7 +3,7 @@
   "name": "risegen-access-keys",
   "displayName": "risegen-access-keys — create, look up, or reuse RiseGen credentials",
   "packageId": "@holding-central-ai-assets/risegen-access-keys",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Procedure for any code assistant to reuse or create a RiseGen credential: user inference API key, OAuth device grant, or application client credentials.",
   "author": "Marcus Vinícius de Lima (holding)",
   "license": "MIT",

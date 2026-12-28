@@ -714,6 +714,42 @@ def process_group_of(pid: int) -> Optional[int]:
         return None
 
 
+def group_survivors(pgid: Optional[int], pid: int) -> List[int]:
+    """The LIVING members of a process group, sorted.
+
+    A killed process its parent has not reaped is a zombie: `os.getpgid` still answers for it,
+    so asking the kernel about the parent pid reports a survivor that cannot work and a flight
+    that never ends. /proc says which state each member is really in (S1, fleet adoption
+    ABG #3991): fields after the last `)` are state, ppid, pgrp. Without /proc the parent pid is
+    the only thing measurable, and that is what is reported.
+    """
+    if pgid is None:
+        return []
+    if not os.path.isdir("/proc"):
+        return [int(pid)] if process_group_of(pid) is not None else []
+    alive = []
+    for entry in os.listdir("/proc"):
+        if not entry.isdigit():
+            continue
+        try:
+            with open(os.path.join("/proc", entry, "stat"), encoding="utf-8",
+                      errors="replace") as handle:
+                stat = handle.read()
+        except OSError:
+            continue
+        fields = stat[stat.rfind(")") + 1:].split()
+        if len(fields) < 3:
+            continue
+        if fields[0] in ("Z", "X"):
+            continue
+        try:
+            if int(fields[2]) == int(pgid):
+                alive.append(int(entry))
+        except ValueError:
+            continue
+    return sorted(alive)
+
+
 def end_flight(pid: Optional[int], wait_seconds: float = 3.0) -> Dict[str, Any]:
     """End a flight and MEASURE that it ended. Signals the process GROUP, waits, escalates, and
     reports the survivors it can still see.
@@ -726,7 +762,8 @@ def end_flight(pid: Optional[int], wait_seconds: float = 3.0) -> Dict[str, Any]:
     contract.
 
     Killing a parent is not ending a flight. Typing `kill` is asserting a fact — the work is over
-    — that the typist has not measured. So the state machine does it, and swears what it saw.
+    — that the typist has not measured. So the state machine does it, and swears what it saw:
+    every living member of the group, a zombie being none.
     """
     result: Dict[str, Any] = {"pid": pid, "pgid": None, "signalled": False,
                               "survivors": [], "ended": True}
@@ -734,23 +771,25 @@ def end_flight(pid: Optional[int], wait_seconds: float = 3.0) -> Dict[str, Any]:
         return result
     pgid = process_group_of(pid)
     result["pgid"] = pgid
+    if pgid is None:
+        return result
+    own_group = process_group_of(os.getpid())
     for sig in (signal.SIGTERM, signal.SIGKILL):
-        target_alive = process_group_of(pid) is not None
-        if not target_alive:
+        if not group_survivors(pgid, pid):
+            break
+        if pgid == own_group:
             break
         try:
-            if pgid is not None:
-                os.killpg(pgid, sig)
-            else:
-                os.kill(int(pid), sig)
+            os.killpg(pgid, sig)
             result["signalled"] = True
         except (OSError, ValueError, TypeError):
             pass
         deadline = time.time() + wait_seconds
-        while time.time() < deadline and process_group_of(pid) is not None:
+        while time.time() < deadline and group_survivors(pgid, pid):
             time.sleep(0.1)
-    if process_group_of(pid) is not None:
-        result["survivors"] = [int(pid)]
+    alive = group_survivors(pgid, pid)
+    if alive:
+        result["survivors"] = alive
         result["ended"] = False
     return result
 

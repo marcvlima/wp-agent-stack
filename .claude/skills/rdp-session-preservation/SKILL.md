@@ -10,10 +10,10 @@ description: >-
   asked to fix, change or configure RDP / remote desktop / screen sharing /
   monitors on any host, and before any command that could drop a live
   connection or kill the session.
-version: 1.0.0
+version: 1.1.0
 ---
 
-# Skill: rdp-session-preservation (v1.0.0)
+# Skill: rdp-session-preservation (v1.1.0)
 
 **Founder rule (2026-11-04):** any change to RDP must **never kill the current
 session without signalling and a risk analysis. The decision is the user's.**
@@ -30,6 +30,7 @@ terminal lose it. A dropped RDP connection is also a disruption to signal.
    - compositor PID + start time: `ps -o pid,lstart,cmd -C gnome-shell`
    - active RDP connections: established sockets on the RDP port (`ss -tnp state established '( sport = :3389 )'`) and the RDP daemon journal
    - what is running in the session: terminals and their children (agents, tests, builds)
+   - user app scopes and agent sessions: `systemd-cgls --user-unit app.slice` (or `systemctl --user list-units 'app-*' 'ptyxis-*'`), and agent CLIs: `pgrep -a -u $USER -f 'claude|codex|grok|gen |trae'`
 2. **Classify every planned command:**
 
    | Class | Effect | Examples |
@@ -48,6 +49,7 @@ terminal lose it. A dropped RDP connection is also a disruption to signal.
    - how likely it is and why (evidence, prior incidents);
    - how to recover / roll back;
    - a `none` alternative, if one exists (e.g. apply at next login, at next reconnect, or in a maintenance window).
+   - **List the step-1 inventory item by item in the ask** — every app window, terminal and what runs in it (agent CLIs such as Claude Code, Codex, Grok, gen), IDEs and their agents, browsers, long jobs. Re-take step 1 immediately before EACH disruptive command, even if a similar one ran minutes ago: consent covers only the inventory shown with it. Never write "like last time" (incident 2026-11-07: a second gdm restart approved without a fresh list killed two Claude Code sessions, the Trae agent and Chrome).
 4. **The decision is the user's.** Wait for an explicit go for **that** action.
    An earlier approval does not extend to a new disruptive command. "Fix it"
    is not consent to end the session. No answer means no.

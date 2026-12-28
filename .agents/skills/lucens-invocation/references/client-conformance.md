@@ -14,12 +14,13 @@ The reference implementations that pass are `scripts/lucens_client.py` (this pac
 | 4 | **Named User-Agent.** Never the library default. | unit test asserting the header value |
 | 5 | **`params.caller` on every call**, and `priority: "urgent"` only with one. | unit test on the emitted body |
 | 6 | **`202` is not an error.** Accept `200` and `202`; treat any payload carrying an active `state` + `task_id` as a task. | unit test feeding a 202 envelope |
-| 7 | **Follow the task to a terminal state** with `task.get`, falling back to `job.status` on `unknown_operation`. | unit test: envelope → poll → completed |
+| 7 | **Follow the task to a terminal state** with `task.stream` (SSE), then read `task.get` once for the result, falling back to `job.status` on `unknown_operation`. | unit test: envelope → stream → one `task.get` → completed |
 | 8 | **Unbounded by default.** A wait cap is opt-in (`…_MAX_WAIT_S`, unset = no cap); hitting it is reported as `…_wait_exhausted` with the last `state` and `queue_position`. | unit test with a cap of 1 s |
 | 9 | **Progress instead of silence.** A heartbeat every ~30 s naming `state` and `queue_position` (a log line for a job, a UI event for a surface). | unit test counting heartbeats |
-| 10 | **Honest failure names.** `unauthorized` · `unreachable` · `busy` · `floor_silent` · `wait_exhausted` · the door's own `error`. Never a substitute answer, a persona, or a defaulted contribution. | unit test per branch |
+| 10 | **Honest failure names.** `unauthorized` · `unreachable` · `busy` · `floor_silent` · `inference_unauthorized` · `wait_exhausted` · the door's own `error`. Never a substitute answer, a persona, or a defaulted contribution. | unit test per branch |
 | 11 | **Token redaction.** The token never appears in a log line, an error string, or a returned field. | unit test: error text containing the token |
-| 12 | **Give her room.** `tokens_max` ≥ 100000 for deliberative asks; `profile` omitted; the floor note appended when the ask is technical. | unit test on the emitted params |
+| 12 | **Give her room.** `tokens_max` ≥ 100000 for deliberative asks; `profile` omitted; the floor note appended ONLY when `GET /a2a` advertises `floor.mode == "bids"` (read once; static or absent = no note). | unit test on the emitted params |
+| 13 | **Never loops on `task.get`.** A conforming client never loops on `task.get`: it follows `task.stream` or registers `task.push_config`; `task.get` is one read (the result, or the single fallback when the stream errors). Polling a door that streams is a defect (ADR 0047). | unit test: a stream ending in `completed` ⇒ exactly one `task.get`; a stream error ⇒ one `task.get`, then a named absence |
 
 ## The socket-timeout branch (point 10, in detail)
 
@@ -28,7 +29,7 @@ with a **cheap second call**, never with a guess:
 
 ```
 except (URLError, TimeoutError, socket.timeout, OSError):
-    probe lab.status with a 5s timeout
+    probe GET {base}/api/lab/status with a 5s timeout
       → HTTP 200  ⇒ absence "…_busy"          (she is alive and occupied)
       → anything else ⇒ absence "…_unreachable"
 ```
@@ -36,12 +37,13 @@ except (URLError, TimeoutError, socket.timeout, OSError):
 ## Where the answer lives
 
 ```
-payload = task envelope (after polling) or the synchronous body
+payload = task envelope (after following task.stream) or the synchronous body
 content = payload["result"] if it is an object else payload
 reply   = content["reply"] if non-empty
           else "\n\n".join(entry["content"|"text"|"speech"] for entry in content["transcript"])
-reply empty ⇒ absence "…_floor_silent"
-thread  = payload["thread_id"] or payload["context_id"] or the id you sent
+reply empty and content.reason == "inference_unauthorized" ⇒ absence "lucens_inference_unauthorized" (status, message, thread_id, ended_by). Never floor_silent.
+reply empty otherwise ⇒ absence "…_floor_silent"
+thread  = content["thread_id"] when the result carries one; else the envelope's thread_id, and that fallback is logged. Never context_id.
 ```
 
 ## Review checklist for a PR that touches a caller

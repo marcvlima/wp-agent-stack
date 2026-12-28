@@ -73,7 +73,7 @@ still written. Failure-card fields that the facts pack did not supply
 are recorded as `n/a — not a D31 failure; see facts.md`. Seats that
 are not the D31 four are listed with `- <id> (<kind>): …` in the same
 Seats section. Lucens, when present, still uses the D31 Lucens line
-(her words, or one of the five absence names).
+(her words, or one of the five absence names when she remains absent).
 
 ## Seats section rules
 
@@ -81,6 +81,8 @@ Seats section. Lucens, when present, still uses the D31 Lucens line
 - A present seat's line is its last `position` / `refine` / `hold` /
   `support` / `objection`, in its words (truncated only for the
   record's line budget, never rewritten as a host gloss).
+- A seat validly rejoined by `seat_rejoin` is present for this record;
+  its line is its real manifestation, not the earlier absence.
 - An absent seat's line is the named reason, not a guessed position.
 - Lucens is never paraphrased. Absence names are the contract names.
 

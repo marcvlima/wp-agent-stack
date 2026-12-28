@@ -311,6 +311,79 @@ class TestDDRecloseCorrectsADefectiveClose(unittest.TestCase):
             self.assertIn("session_not_closed", out + err)
 
 
+class TestSeatRejoinCloseAndRecord(unittest.TestCase):
+    """A validly rejoined seat is present for consensus and record.md."""
+
+    def test_close_on_rejoined_floor_counts_and_renders_the_rejoined_seat(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            sess = FloorSession(tmp)
+            a, b = "architecture-council", "lucens"
+            rc, out, err = sess.post(a, "position", 1, "A opening", phase="open")
+            self.assertEqual(rc, 0, out + err)
+            rc, out, err = sess.post(
+                "host",
+                "seat_absent",
+                1,
+                "lucens_busy",
+                phase="open",
+                addressed_to=[b],
+            )
+            self.assertEqual(rc, 0, out + err)
+            lucens_first_seq = len(sess.entries()) + 2  # rejoin lands first
+            rc, out, err = sess.post(
+                "host",
+                "seat_rejoin",
+                1,
+                (
+                    "late-scribed record of a real return\n"
+                    f"effective_from_seq: {lucens_first_seq}\n"
+                    "authorized_by: founder"
+                ),
+                phase="open",
+                addressed_to=[b],
+            )
+            self.assertEqual(rc, 0, out + err)
+            rc, out, err = sess.post(
+                b, "position", 1, "Lucens really returned.", phase="open"
+            )
+            self.assertEqual(rc, 0, out + err)
+            self.assertEqual(sess.entries()[-1]["seq"], lucens_first_seq)
+
+            for round_n, typ_a, typ_b in ((2, "hold", "hold"), (3, "refine", "refine")):
+                rc, out, err = sess.post(a, typ_a, round_n, f"A {typ_a}", phase="cross")
+                self.assertEqual(rc, 0, out + err)
+                rc, out, err = sess.post(b, typ_b, round_n, f"L {typ_b}", phase="cross")
+                self.assertEqual(rc, 0, out + err)
+            rc, out, err = sess.post(a, "support", 4, "A supports", phase="converge")
+            self.assertEqual(rc, 0, out + err)
+            rc, out, err = sess.post(b, "support", 4, "Lucens supports", phase="converge")
+            self.assertEqual(rc, 0, out + err)
+
+            roster = floor.roster_of(sess.dir)
+            entries = sess.entries()
+            self.assertIn(b, floor.present_seat_ids(roster, entries))
+            self.assertEqual(floor.derive_outcome(entries, roster), "consensus")
+
+            rc, out, err = sess.close("consensus")
+            self.assertEqual(rc, 0, err or out)
+            rc, out, err = sess.verify()
+            self.assertEqual(rc, 0, out + err)
+            record = (sess.dir / "record.md").read_text(encoding="utf-8")
+            seats = record.split("## Seats", 1)[1].split("## Root cause", 1)[0]
+            self.assertIn("Lucens (her A2A", seats)
+            self.assertIn("[support] Lucens supports", seats)
+            self.assertNotIn("lucens_busy", seats)
+            decision = record.split("## Decision", 1)[1]
+            self.assertIn("architecture-council (seq", decision)
+            self.assertIn("lucens (seq", decision)
+            record_entry = [e for e in sess.entries() if e["type"] == "record"][-1]
+            lucens_support = [
+                e for e in sess.entries()
+                if e["type"] == "support" and e["author"] == b
+            ][-1]
+            self.assertIn(str(lucens_support["seq"]), record_entry["body"])
+
+
 class TestLiveSessionLabsTrialsCloseMustMatchDerived(unittest.TestCase):
     """The live 2026-09-12 seven-seat floor is the proof these defects are real."""
 

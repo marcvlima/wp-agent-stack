@@ -5,8 +5,10 @@ a repository: the mode's laws are testable by construction, or they are not laws
 """
 from __future__ import annotations
 
+import importlib.util
 import json
 import os
+import signal
 import subprocess
 import sys
 import time
@@ -15,10 +17,20 @@ import types
 import pytest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.path.join(os.path.dirname(HERE), "scripts"))
+SCRIPTS = os.path.join(os.path.dirname(HERE), "scripts")
 
-import gpe_audit  # noqa: E402
-import gpe_mode  # noqa: E402
+
+def load(name):
+    """Load a subject module by its own path: a skill ships no installed package."""
+    spec = importlib.util.spec_from_file_location(name, os.path.join(SCRIPTS, name + ".py"))
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+gpe_audit = load("gpe_audit")
+gpe_mode = load("gpe_mode")
 
 CONTRACT = os.path.join(os.path.dirname(HERE), "references", "request-contract.yaml")
 
@@ -619,6 +631,83 @@ def test_the_state_machine_ends_the_whole_group(tmp_path):
             os.killpg(parent.pid, 9)
         except OSError:
             pass
+
+
+def _proc_state(pid):
+    """The kernel's own word for a pid's state, or None when /proc has nothing to say."""
+    try:
+        with open("/proc/%d/stat" % pid, encoding="utf-8", errors="replace") as handle:
+            stat = handle.read()
+    except OSError:
+        return None
+    return stat[stat.rfind(")") + 1:].split()[0]
+
+
+def _spawn_stubborn_group():
+    """A parent that dies on SIGTERM and a child that ignores it — the escalation's own case."""
+    child = ("import signal,time;"
+             "signal.signal(signal.SIGTERM, signal.SIG_IGN);"
+             "time.sleep(30)")
+    parent = subprocess.Popen(
+        [sys.executable, "-c",
+         "import subprocess,sys,time;"
+         "subprocess.Popen([sys.executable,'-c',%r]);"
+         "time.sleep(30)" % child],
+        start_new_session=True)
+    time.sleep(0.5)
+    return parent
+
+
+@pytest.mark.skipif(not os.path.isdir("/proc"), reason="measuring a zombie needs /proc")
+def test_a_zombie_is_not_a_survivor():
+    """Killed but not yet reaped: os.getpgid still answers, and the flight is over all the same."""
+    proc = subprocess.Popen([sys.executable, "-c", "import time;time.sleep(30)"],
+                            start_new_session=True)
+    try:
+        os.kill(proc.pid, signal.SIGKILL)
+        deadline = time.time() + 5
+        while time.time() < deadline and _proc_state(proc.pid) != "Z":
+            time.sleep(0.05)
+        assert _proc_state(proc.pid) == "Z", "the test needs an unreaped zombie"
+        assert gpe_mode.group_survivors(proc.pid, proc.pid) == []
+        out = gpe_mode.end_flight(proc.pid)
+        assert out["ended"] is True, out
+        assert out["survivors"] == []
+    finally:
+        proc.wait()
+
+
+@pytest.mark.skipif(not os.path.isdir("/proc"), reason="measuring a group needs /proc")
+def test_a_child_that_ignores_sigterm_is_killed_by_the_escalation():
+    parent = _spawn_stubborn_group()
+    try:
+        out = gpe_mode.end_flight(parent.pid)
+        assert out["signalled"] is True, out
+        assert out["ended"] is True, out
+        assert out["survivors"] == []
+    finally:
+        try:
+            os.killpg(parent.pid, 9)
+        except OSError:
+            pass
+        parent.wait()
+
+
+@pytest.mark.skipif(not os.path.isdir("/proc"), reason="measuring a group needs /proc")
+def test_survivors_name_every_living_member_not_only_the_parent(monkeypatch):
+    parent = _spawn_group()
+    try:
+        monkeypatch.setattr(gpe_mode.os, "killpg", lambda pgid, sig: None)
+        out = gpe_mode.end_flight(parent.pid, wait_seconds=0.2)
+        assert out["ended"] is False, out
+        assert parent.pid in out["survivors"]
+        assert [pid for pid in out["survivors"] if pid != parent.pid], out
+    finally:
+        try:
+            os.killpg(parent.pid, 9)
+        except OSError:
+            pass
+        parent.wait()
 
 
 def test_a_halt_that_could_not_end_its_flight_refuses_to_be_recorded(tmp_path, monkeypatch):

@@ -15,8 +15,13 @@
    changes and a human must approve them, the agent needs its own credential; otherwise the
    human is the author of the agent's work and cannot approve it, and any signal the agent can
    produce is a signal it can forge.
+6. **Verify secret presence with redacted output only.** The output shape is names, booleans,
+   counts, or fixed markers such as `<redacted-present>` — constructed explicitly by the probe.
+   Never dump environment, process-environment, or credential-bearing configuration blocks when
+   the question is presence, ownership, or scope.
 
 ## NEVER
 
 - Commit `age.key`, plaintext `secrets.env`, or tokens.
+- Print secret values into transcripts, logs, evidence, or error reports; any accidental emission is an exposure and triggers rotation through the owning secret store.
 - Block a mandatory security task only because interactive sudo failed once without trying documented secrets.

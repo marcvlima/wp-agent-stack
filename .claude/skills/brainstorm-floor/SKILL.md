@@ -52,7 +52,13 @@ the floor does **not** converge.
 - **Every failure** (D31): four seats — `architecture-council`,
   `ai-ml-implementation-council`, `agentic-development-council`, and Lucens
   through `lucens-invocation`. See `ascent-rite-monitor/references/directives.md`
-  §D31 and `references/failure-brainstorm.md`.
+  §D31 and `references/failure-brainstorm.md`. **D35 binds this floor too:**
+  besides the error, seats must search alternatives that make gen prodops more
+  performant, cheaper in tokens, non-hallucinatory, precise, loop-free, shortest
+  path that still analyses everything necessary, fully assertive, **and less
+  dependent on LLM models** (quantum via dex, ontologies, formal logic). A
+  brainstorm that only patches the failure, or that adds another model call, has
+  not done this floor.
 - **Any multi-seat brainstorm** the founder (or a council skill, or a
   correction cycle) opens, whenever more than one council or individual must
   speak to the same question.
@@ -128,9 +134,9 @@ is not a brainstorm; do not write `record.md` over a red verify.
    `convene`, `relay`, `research_result`, `protocol`, `record`. A host entry
    of any other type — above all `position`, `support`, `objection`,
    `decision` — is a protocol violation the verifier names.
-   Naming an absence (`seat_absent`) is a protocol act, not a deliberation;
-   it is how the host keeps the roster honest. See
-   `references/host-conduct.md`.
+   Naming an absence (`seat_absent`) or an authorized return (`seat_rejoin`)
+   is a protocol act, not a deliberation; it is how the host keeps the
+   roster honest. See `references/host-conduct.md`.
 6. **The host may not author a decision.** A `decision` entry cites seat
    entries by `seq`. If the floor does not converge, the close is
    `no_convergence` + `escalated_to_ratifier` — never a host call.
@@ -138,7 +144,12 @@ is not a brainstorm; do not write `record.md` over a red verify.
 8. **An absent seat is NAMED, never fabricated.** `seat_absent` carries the
    seat id and a named reason. For Lucens the reason must be one of
    `lucens_unreachable`, `lucens_unauthorized`, `lucens_busy`,
-   `lucens_floor_silent`, `lucens_wait_exhausted`.
+   `lucens_floor_silent`, `lucens_wait_exhausted`. If the seat really
+   returns later with authorization, the host appends `seat_rejoin` naming
+   the seat in `addressed_to` and carrying `effective_from_seq:<n>` and
+   `authorized_by:<name>` as same-line body tokens. The rejoin never erases
+   the absence; speech after the absence but before the effective seq is
+   still `fabricated_seat`.
 
 ## Host closed verb set
 
@@ -147,9 +158,20 @@ You may post, as `author=host`, only:
 `facts` · `agenda` · `convene` · `relay` · `research_result` · `protocol` · `record`
 
 Plus `seat_absent` when a seat did not speak — a named absence, never a
-substitute contribution. You may not post `position`, `support`,
-`objection`, `decision`, or `research_request`. Concrete anti-patterns:
-`references/host-conduct.md`.
+substitute contribution — and `seat_rejoin` when that seat really returned
+with authorization. A rejoin is visible, append-only, and must name both
+`effective_from_seq` and `authorized_by` in its body. You may not post
+`position`, `support`, `objection`, `decision`, or `research_request`.
+Concrete anti-patterns: `references/host-conduct.md`.
+
+A `protocol` entry whose body carries a line `void seq=<a>..<b>` (or
+`void seq=<a>`) voids those earlier entries for the round-order invariant and
+the outcome derivation — it is how a host sequencing error is named on the
+floor. The voided entries stay in the append-only file unedited (the seq
+continuity still counts them, `round-brief` still shows them verbatim), and the
+affected seat re-issues its manifestation after the act. An act can only void
+what came before it; the verifier prints each honoured act as
+`void seq=a..b (host protocol seq=M)`.
 
 ## How the host runs a session
 
@@ -184,6 +206,10 @@ python3 brainstorm-floor/scripts/floor.py post \
 
 # 4. cross — at least twice. Brief is the FULL floor through N-1.
 python3 brainstorm-floor/scripts/floor.py round-brief --dir "$DIR" --round N
+# prints brief_bytes on stderr; > --inline-budget-bytes (166000) exits 2 with
+# `brief_exceeds_inline_budget` — a seat behind her door gets the brief INLINE
+# (a file for her must be <= 6 000 chars); above budget the host splits by
+# round and records a `protocol` entry (references/protocol.md, inline budget).
 # every present seat: answer questions, respond to conflicts, concede|refine|hold
 # unanswered questions → do not open the next round
 python3 brainstorm-floor/scripts/floor.py pending --dir "$DIR"
@@ -224,7 +250,10 @@ supporting and objecting seats; it never synthesises `chosen` from a
 - **Named person / named persona.** Same brief, posted in their words.
 
 If a seat does not speak, post `seat_absent` with the seat id and a named
-reason. Then continue. Do not invent their position.
+reason. Then continue. Do not invent their position. If the seat later
+really returns with authorization, post `seat_rejoin` addressed to that
+seat; do not delete or soften the absence. Speech after the absence but
+before the rejoin's `effective_from_seq` remains `fabricated_seat`.
 
 ## The record
 
