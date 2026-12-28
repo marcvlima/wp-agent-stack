@@ -80,12 +80,22 @@ structure/status/closure rules; this one is the ACTION protocol.
    the literal `none`. A session id returns the remainder to that parent and
    does not open a tab. A missing `requesting_session` is not `none`: stop
    and do not open a tab.
-   Follow `gen-session-recovery` for the window: walk to the Ptyxis that owns
-   this process, call `org.gtk.Application.CommandLine` on that unique name.
-   `execute` is `bash -lc` of the same assistant, with this handoff path as
-   its first prompt, then `exec` the shell. Never `gen sessions resume`,
-   `ptyxis --tab`, or `ptyxis -x`. If the walk does not reach Ptyxis, keep
-   the pushed file, open nothing, and report `tab_not_opened`.
+   Run the script of this skill. Do not build the terminal call or the
+   assistant command by hand:
+
+   ```bash
+   python3 <this skill>/scripts/open_tab.py --assistant <devin|claude|gen|grok|agy|opencode> \
+     --cwd <product repo> --title "<tab_title>" --prompt-file <file with the first prompt>
+   ```
+
+   `--assistant` is the assistant running this session. The first prompt names
+   the handoff path. The script finds the Ptyxis window, starts the assistant
+   in one new tab and waits for its new process.
+   Report the tab as opened only when the script prints
+   `"status": "tab_opened"`, and quote its `pid`. Processes that were already
+   running prove nothing. On `tab_not_opened`, keep the pushed file, report
+   the `reason`, and do not improvise another way to open it. Never
+   `gen sessions resume`, `ptyxis --tab`, or `ptyxis -x`.
 
 ## Quality bar
 
