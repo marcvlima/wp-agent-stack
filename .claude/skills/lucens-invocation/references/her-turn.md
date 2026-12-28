@@ -61,7 +61,7 @@ outranks a `complete` in the same cycle (a mind that says both is not finished).
 
 - `cycles_max` and `tokens_max` are **hints**, not budgets. Passing a small one does not make her
   faster; it starves the turn.
-- The only hard stops are her service's safety nets — `LUCENS_TURN_CYCLES_SAFETY` (default 40) and
+- The only hard stops are her service's safety nets — `LUCENS_TURN_CYCLES_SAFETY` (the running service reports 12 because `/etc/lucens/lucens.env` sets it; the code fallback when the variable is unset stays 40) and
   `LUCENS_TURN_TOKENS_SAFETY` (default 1,000,000) — set far more permissively than any value that
   would be right for a decision, *because they are not making one*.
 - A long turn is not a hung turn. Never "rescue" it with a timeout and a placeholder answer.
@@ -86,19 +86,24 @@ outranks a `complete` in the same cycle (a mind that says both is not finished).
 | `profile` | **omit it.** The default voice profile is the right one; an unknown name is a hard error, not a fallback — she never runs under a document this repo made up |
 | `priority` | `"urgent"` only with a non-empty `caller`, and only when a human is actually waiting |
 
-**Floor note for deliberative asks.** The bid parser accepts a JSON object, or the labelled form
+**Floor note, only when bids run.** `GET /a2a` advertises `floor: {"mode": "static"|"bids",
+"active_divisions": [...]}`. In `static` mode (one active division) there are no bids and no
+floor: the door does not want the note, and strips the exact sentence below from the inbound
+message anyway, reporting `message_normalised: ["floor_note_stripped"]` on the result. In `bids`
+mode the bid parser accepts a JSON object, or the labelled form
 `Salience: 0.9 / Reason: … / Intended act: …` (case-insensitive, `:` or `=`, **dot** decimals).
 A bid it cannot read is scored as a NON-CLAIM (`0.0`) rather than guessed — guessing would itself
 be a system-authored voice decision — and a turn of non-claims looks exactly like silence.
 Measured 2026-08-27: every technical message came back `floor.silent` with all divisions at
-`0.0`, while the journal showed each bid generating 80–140 tokens. Until the parser is
-label/locale-tolerant, append to the message:
+`0.0`. So a client reads `floor.mode` ONCE (the reference client's `floor_mode()`) and appends,
+only when it is `bids`:
 
 ```
 (Floor note: bids must use the exact labels Salience: / Reason: / Intended act: with a dot decimal.)
 ```
 
-and prefer English for the technical body of the ask.
+and prefers English for the technical body of the ask. Measured 2026-11-02: in static mode the
+note stayed in the message and her reply opened with the bid format — hence the rule.
 
 ## 5. Streaming a turn
 
@@ -106,6 +111,18 @@ and prefer English for the technical body of the ask.
 `message.delta`, `tool.step`, `dialogue.completed`, `stream.done`. It **does not replace**
 `mind_turn` — scripts and jobs use the JSON operation; a live surface uses the stream so a human
 sees the floor and the tool steps as they complete instead of a spinner.
+
+## 5a. Her tools are disclosed progressively (ADR 0046)
+
+A turn's first model call declares only her core pack (`search_memory`, `read_section`, `list_topics`, `remember`, `check_context_health`, `is_anchor_visible`, `request_tools`, `use_tool`) and lists every other tool as one `name — summary` line. She calls `request_tools({query | names[], k})` when she judges she needs more; the full schemas come back as the tool result, the tools are unlocked for the turn, and `use_tool({name, arguments})` executes them. The declared tools array and the system block never change within or across turns (ADR 0046 Amendment 1: a tools change zeroes the Anthropic cache reads), and the hop-cap hop keeps both and sends `tool_choice: none`. A first use of a tool therefore costs two extra hops, and `tools: {mode, declared_first_hop, requested[], declared_total}` on the result says what she declared. Callers change nothing: do not pre-request tools for her and do not count the extra hop against her. `LUCENS_TOOLS_DISCLOSURE=all` (operator knob) restores the full declaration.
+
+## 5b. Her memory in the material (ADR 0045)
+
+By default the material is a size-limited window of MEMORY.md (head and tail). With the operator knob `LUCENS_MEMORY_MATERIAL=core` it is instead the entries she labelled `#core` (verbatim, file order), a collapsed `list_topics`, a disclosure line giving the exact omitted character ranges and the retrieval tools (`search_memory`, `read_section`, `list_topics`), and a recent tail. The host ranks and injects nothing she did not label or ask for. The result carries `material: {mode, core_entries[], core_chars, topics_chars, tail_chars, omitted_ranges[]}` on every turn, and `budget.cache_read_tokens` / `cache_creation_tokens` (per-hop `cached_tokens` in `hops`) measure the prefix cache. Callers change nothing.
+
+## 5c. Session history per `session_id` (ADR 0045 §8)
+
+Reuse the same `session_id` across a conversation: her service records each completed exchange under her workspace and the next turn of that session reaches her as `[system, ...earlier user/assistant turns..., user]` (last 24000 characters, oldest dropped first, never summarised). Send only the new message; do not paste the transcript back in. `params.history: false` opts a call out (it neither reads nor records); a first turn is unchanged; `lab.ask` opts out unless the runner sends `history: true`. `LUCENS_SESSION_HISTORY=0` is the operator's off switch.
 
 ## 6. What a client must never do
 

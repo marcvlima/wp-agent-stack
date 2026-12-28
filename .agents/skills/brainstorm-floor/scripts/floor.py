@@ -33,8 +33,9 @@ HOST_VERBS = frozenset(
         "record",
     }
 )
-# Naming an absence is a protocol act (invariant 8), not a deliberation.
-HOST_ALLOWED_TYPES = HOST_VERBS | frozenset({"seat_absent"})
+# Naming an absence or an authorized return is a protocol act (invariant 8),
+# not a deliberation.
+HOST_ALLOWED_TYPES = HOST_VERBS | frozenset({"seat_absent", "seat_rejoin"})
 
 SEAT_KINDS = frozenset({"council", "individual"})
 AUTHOR_KINDS = frozenset({"council", "individual", "host"})
@@ -49,6 +50,29 @@ LUCENS_ABSENCES = frozenset(
     }
 )
 LUCENS_IDS = frozenset({"lucens", "lucens.risegen.ai"})
+
+# Floor-side fact (seq 290 folding 209). Not a Lucens absence name — the
+# five-name contract in LUCENS_ABSENCES stays as is.
+CLAIMED_READ_UNCONFIRMED = "claimed_read_unconfirmed"
+
+# First-person completed-read/verify. "I am reading" / "I will read" / "I have
+# not read" do not match. The paired test uses "I have read X in its entirety".
+_CLAIMED_READ_RE = re.compile(
+    r"\bI(?:'ve| have)\s+(?!not\b)(?:now\s+)?"
+    r"(?:read|verified|inspected|reviewed|checked)\s+"
+    r"(?:the\s+)?"
+    r"(?P<target>.+?)"
+    r"(?:\s+in its entirety|\s+\([^)]*\)|[.!,\n]|$)",
+    re.IGNORECASE,
+)
+_READ_TOOL_NAMES = frozenset(
+    {
+        "read_file",
+        "list_dir",
+        "sandbox_exec",
+        "read",
+    }
+)
 
 SEAT_DELIBERATIVE = frozenset(
     {
@@ -135,8 +159,19 @@ V_SEQ_GAP = "seq_gap"
 V_UNNAMED_ABSENCE = "unnamed_absence"
 V_LUCENS_ABSENCE = "lucens_absence_unnamed"
 V_FABRICATED = "fabricated_seat"
+V_REJOIN_NO_ABSENCE = "seat_rejoin_without_absence"
+V_REJOIN_NO_EFFECTIVE = "seat_rejoin_missing_effective_from_seq"
+V_REJOIN_NO_AUTH = "seat_rejoin_missing_authorized_by"
+V_REJOIN_ORDER = "seat_rejoin_effective_before_absence"
 V_OUTCOME_MISMATCH = "outcome_mismatch"
 V_UNANSWERED_OBJECTION = "unanswered_objection"
+
+# A host protocol act may void earlier entries for the round-order invariant
+# and the outcome derivation (the floor stays append-only; the entries remain
+# in the file). One line per range, alone on its line: `void seq=<a>..<b>` or
+# the single-seq form `void seq=<a>`.
+_VOID_RANGE_RE = re.compile(r"^void seq=(\d+)\.\.(\d+)$")
+_VOID_SINGLE_RE = re.compile(r"^void seq=(\d+)$")
 
 CHOSEN_NO_DECISION = "(no seat authored a decision entry)"
 NO_PROPOSAL_NOTE = (
@@ -253,6 +288,81 @@ def is_host(author: str, author_kind: str = "") -> bool:
     return author == "host" or author_kind == "host"
 
 
+# --------------------------------------------------------------------------- void protocol acts
+
+
+def _void_map(entries: Sequence[Dict[str, Any]]) -> Dict[int, int]:
+    """seq -> the seq of the host protocol act that voids it (earliest act wins)."""
+    acts = [
+        e
+        for e in entries
+        if e.get("author") == "host" and e.get("type") == "protocol"
+    ]
+    mapping: Dict[int, int] = {}
+    for e in sorted(acts, key=lambda x: int(x.get("seq") or 0)):
+        act_seq = int(e.get("seq") or 0)
+        for line in (e.get("body") or "").splitlines():
+            line = line.strip()
+            m = _VOID_RANGE_RE.match(line)
+            single = False
+            if not m:
+                m = _VOID_SINGLE_RE.match(line)
+                single = bool(m)
+            if not m:
+                continue
+            a = int(m.group(1))
+            b = a if single else int(m.group(2))
+            for s in range(min(a, b), max(a, b) + 1):
+                if s < act_seq and s not in mapping:
+                    mapping[s] = act_seq
+    return mapping
+
+
+def void_ranges(entries: Sequence[Dict[str, Any]]) -> set:
+    """The seqs named by host ``protocol`` acts of the form ``void seq=<a>..<b>``.
+
+    A void line counts only in an entry whose ``author == "host"`` and whose
+    ``type == "protocol"``; anywhere else it is prose and is ignored. A range
+    never includes the protocol entry's own seq and never a seq greater than
+    it — an act can only void what came before. The voided entries remain in
+    the append-only file; they are honoured only for the round-order invariant
+    and the outcome derivation.
+    """
+    return set(_void_map(entries))
+
+
+def void_acts(
+    entries: Sequence[Dict[str, Any]]
+) -> List[Tuple[int, int, int]]:
+    """Honoured acts as (min_seq, max_seq, act_seq), one per void line."""
+    out: List[Tuple[int, int, int]] = []
+    for e in sorted(
+        (
+            e
+            for e in entries
+            if e.get("author") == "host" and e.get("type") == "protocol"
+        ),
+        key=lambda x: int(x.get("seq") or 0),
+    ):
+        act_seq = int(e.get("seq") or 0)
+        for line in (e.get("body") or "").splitlines():
+            line = line.strip()
+            m = _VOID_RANGE_RE.match(line)
+            single = False
+            if not m:
+                m = _VOID_SINGLE_RE.match(line)
+                single = bool(m)
+            if not m:
+                continue
+            a = int(m.group(1))
+            b = a if single else int(m.group(2))
+            lo, hi = min(a, b), max(a, b)
+            hi = min(hi, act_seq - 1)
+            if lo <= hi:
+                out.append((lo, hi, act_seq))
+    return out
+
+
 # --------------------------------------------------------------------------- round brief (invariant 1)
 
 
@@ -296,11 +406,144 @@ def absent_seat_ids(entries: Sequence[Dict[str, Any]]) -> set:
     return absent
 
 
+def _seat_rejoin_fields(body: str) -> Tuple[Optional[int], Optional[str]]:
+    """Parse the two same-line body tokens required on a ``seat_rejoin``.
+
+    ``effective_from_seq:<n>`` and ``authorized_by:<name>`` are line tokens:
+    the value must be on the same line as its key. They need not be on the
+    same line as each other, so a late-scribed rejoin can carry explanatory
+    prose around them.
+    """
+    text = body or ""
+    effective_m = re.search(
+        r"(?:^|\s)effective_from_seq:[ \t]*(\d+)(?=\s|$)", text
+    )
+    authorized_m = re.search(
+        r"(?:^|\s)authorized_by:[ \t]*([^\s]+)", text
+    )
+    effective = int(effective_m.group(1)) if effective_m else None
+    authorized = authorized_m.group(1) if authorized_m else None
+    return effective, authorized
+
+
+def _absence_seqs_by_seat(
+    entries: Sequence[Dict[str, Any]]
+) -> Dict[str, List[int]]:
+    out: Dict[str, List[int]] = {}
+    for e in entries:
+        if e.get("type") != "seat_absent":
+            continue
+        for seat in e.get("addressed_to") or []:
+            if seat:
+                out.setdefault(seat, []).append(int(e["seq"]))
+    for seqs in out.values():
+        seqs.sort()
+    return out
+
+
+def _seat_rejoin_events(
+    entries: Sequence[Dict[str, Any]]
+) -> List[Dict[str, Any]]:
+    """Describe every addressed ``seat_rejoin`` and whether it is valid.
+
+    Validity here is protocol consistency: a prior ``seat_absent`` entry,
+    both required body tokens, and an effective seq after that absence. The
+    verifier reports the invalid cases; presence logic must not let an
+    invalid rejoin erase an absence.
+    """
+    absences = _absence_seqs_by_seat(entries)
+    events: List[Dict[str, Any]] = []
+    for e in entries:
+        if e.get("type") != "seat_rejoin":
+            continue
+        entry_seq = int(e.get("seq") or 0)
+        effective, authorized = _seat_rejoin_fields(e.get("body") or "")
+        for seat in e.get("addressed_to") or []:
+            if not seat:
+                continue
+            prior = [a for a in absences.get(seat, []) if a < entry_seq]
+            absence_seq = prior[-1] if prior else None
+            valid = (
+                absence_seq is not None
+                and effective is not None
+                and bool(authorized)
+                and effective > absence_seq
+            )
+            events.append(
+                {
+                    "seat": seat,
+                    "entry_seq": entry_seq,
+                    "effective_from_seq": effective,
+                    "authorized_by": authorized,
+                    "absence_seq": absence_seq,
+                    "valid": valid,
+                }
+            )
+    return events
+
+
+def seat_rejoins(entries: Sequence[Dict[str, Any]]) -> Dict[str, Tuple[int, int]]:
+    """Map seat id -> (rejoin entry seq, effective_from_seq) for valid rejoins.
+
+    A ``seat_rejoin`` is a host act, append-only like everything else, that
+    records a seat's authorized return after a ``seat_absent``. It never
+    deletes the absence. Late scribing is visible on the floor itself.
+    """
+    out: Dict[str, Tuple[int, int]] = {}
+    for event in _seat_rejoin_events(entries):
+        if not event["valid"]:
+            continue
+        seat = event["seat"]
+        key = (int(event["entry_seq"]), int(event["effective_from_seq"]))
+        if seat not in out or key >= out[seat]:
+            out[seat] = key
+    return out
+
+
+def seat_present_at(
+    seat_id: str, seq: int, entries: Sequence[Dict[str, Any]]
+) -> bool:
+    """Time-aware presence at ``seq``.
+
+    A seat is absent after its latest prior absence until a valid rejoin
+    whose ``effective_from_seq`` covers ``seq``. A rejoin may be scribed
+    later than the speech it covers; the effective seq, not the scribing
+    seq, is the factual coverage marker.
+    """
+    at = int(seq)
+    absences = [a for a in _absence_seqs_by_seat(entries).get(seat_id, []) if a < at]
+    if not absences:
+        return True
+    latest_absence = absences[-1]
+    for event in _seat_rejoin_events(entries):
+        if (
+            event["seat"] == seat_id
+            and event["valid"]
+            and event["absence_seq"] == latest_absence
+            and int(event["effective_from_seq"]) <= at
+        ):
+            return True
+    return False
+
+
 def present_seat_ids(
     roster: Sequence[Dict[str, str]], entries: Sequence[Dict[str, Any]]
 ) -> List[str]:
-    absent = absent_seat_ids(entries)
-    return [s["id"] for s in roster if s["id"] not in absent]
+    """Present seats at the end of the floor.
+
+    A validly rejoined seat counts as present for end-of-floor consensus,
+    pending-question derivation, and the record. A rejoin whose effective
+    seq is still in the floor's future does not.
+    """
+    if entries:
+        end_of_floor = max(int(e.get("seq") or 0) for e in entries) + 1
+    else:
+        end_of_floor = 0
+    return [
+        s["id"]
+        for s in roster
+        if seat_present_at(s["id"], end_of_floor, entries)
+    ]
 
 
 def unanswered_questions(
@@ -314,7 +557,11 @@ def unanswered_questions(
             continue
         if int(e["seq"]) in answered:
             continue
-        addressees = [a for a in (e.get("addressed_to") or []) if a in present_set]
+        addressees = [
+            a
+            for a in (e.get("addressed_to") or [])
+            if a in present_set and seat_present_at(a, int(e["seq"]), entries)
+        ]
         if addressees:
             out.append(e)
     return out
@@ -391,6 +638,8 @@ def verify_entries(
     violations: List[Tuple[str, str]] = []
     seat_id_set = set(seat_ids_of(roster))
     present = present_seat_ids(roster, entries)
+    voided = void_ranges(entries)
+    live = [e for e in entries if int(e.get("seq") or 0) not in voided]
 
     # seq consecutive and rounds non-decreasing in seq order (invariant 2)
     expected = 1
@@ -402,6 +651,10 @@ def verify_entries(
                 (V_SEQ_GAP, f"seq={seq} expected={expected}")
             )
         expected = seq + 1
+        if seq in voided:
+            # a voided entry stays in the file (the seq check above still
+            # counts it) but never opens a round for the ordering invariant.
+            continue
         rnd = int(e.get("round") or 0)
         if last_round is not None and rnd < last_round:
             violations.append(
@@ -486,22 +739,57 @@ def verify_entries(
                             )
                         )
 
-    # fabricated seat: deliberative manifestation after seat_absent (invariant 8)
-    absent_at: Dict[str, int] = {}
+    # seat_rejoin consistency, then fabricated-seat coverage (invariant 8).
+    # The verifier checks whether the floor is internally consistent. It is
+    # not an oracle that the authorizer really authorized the return; that
+    # procedural truth is visible in authorized_by and in the host's conduct.
+    absences_by_seat = _absence_seqs_by_seat(entries)
     for e in entries:
-        if e.get("type") == "seat_absent":
-            for s in e.get("addressed_to") or []:
-                absent_at[s] = int(e["seq"])
+        if e.get("type") != "seat_rejoin":
+            continue
+        entry_seq = int(e.get("seq") or 0)
+        effective, authorized = _seat_rejoin_fields(e.get("body") or "")
+        for seat in e.get("addressed_to") or []:
+            prior = [a for a in absences_by_seat.get(seat, []) if a < entry_seq]
+            if not prior:
+                violations.append(
+                    (
+                        V_REJOIN_NO_ABSENCE,
+                        f"seq={entry_seq} seat={seat} has no prior seat_absent",
+                    )
+                )
+                continue
+            if effective is None:
+                violations.append(
+                    (V_REJOIN_NO_EFFECTIVE, f"seq={entry_seq} seat={seat}")
+                )
+            if not authorized:
+                violations.append(
+                    (V_REJOIN_NO_AUTH, f"seq={entry_seq} seat={seat}")
+                )
+            if effective is not None and effective <= prior[-1]:
+                violations.append(
+                    (
+                        V_REJOIN_ORDER,
+                        f"seq={entry_seq} effective_from_seq={effective} "
+                        f"not after seat_absent seq={prior[-1]}",
+                    )
+                )
+
+    absent_before_speech = set(absences_by_seat)
+    for e in entries:
         author = e.get("author") or ""
         if (
-            author in absent_at
-            and int(e["seq"]) > absent_at[author]
+            author in absent_before_speech
+            and any(a < int(e["seq"]) for a in absences_by_seat.get(author, []))
             and (e.get("type") in SEAT_DELIBERATIVE)
+            and not seat_present_at(author, int(e["seq"]), entries)
         ):
             violations.append(
                 (
                     V_FABRICATED,
-                    f"seq={e.get('seq')} author={author} spoke after seat_absent",
+                    f"seq={e.get('seq')} author={author} spoke after seat_absent "
+                    "without a covering seat_rejoin",
                 )
             )
 
@@ -586,7 +874,7 @@ def verify_entries(
                 (V_HOST_CALL, "no_convergence close records a chosen option")
             )
 
-    derived = derive_outcome(entries, roster)
+    derived = derive_outcome(live, roster)
     if outcome_contradicts_derived(effective_outcome, derived):
         violations.append(
             (
@@ -665,7 +953,8 @@ def outcome_contradicts_derived(
 
     ``derived is None`` means the floor has not reached converge, so only
     ``no_convergence`` is acceptable as a close; a consensus claim is a
-    contradiction. Used by both ``close``/``reclose`` and ``verify``.
+    contradiction. Used by both ``close``/``reclose`` and ``verify``. Entries
+    voided by a host protocol act do not count toward what the seats yield.
     """
     if not requested:
         return False
@@ -685,7 +974,9 @@ def assert_outcome_matches_derived(
 
     A close that cannot pass ``verify`` must not happen: this is the gate.
     """
-    derived = derive_outcome(entries, roster)
+    voided = void_ranges(entries)
+    live = [e for e in entries if int(e.get("seq") or 0) not in voided]
+    derived = derive_outcome(live, roster)
     if outcome_contradicts_derived(requested, derived):
         raise ProtocolError(
             V_OUTCOME_MISMATCH,
@@ -733,14 +1024,19 @@ def _seat_label(seat: Dict[str, str]) -> str:
     return f"{sid} ({seat.get('kind') or 'seat'})"
 
 
-def _seat_summary(seat: Dict[str, str], entries: Sequence[Dict[str, Any]]) -> str:
+def _seat_summary(
+    seat: Dict[str, str],
+    entries: Sequence[Dict[str, Any]],
+    voided: Optional[set] = None,
+) -> str:
     sid = seat["id"]
     absences = [
         e
         for e in entries
         if e.get("type") == "seat_absent" and sid in (e.get("addressed_to") or [])
     ]
-    if absences:
+    end_of_floor = max((int(e.get("seq") or 0) for e in entries), default=0) + 1
+    if absences and not seat_present_at(sid, end_of_floor, entries):
         reason = _named_reason_in_body(absences[-1].get("body") or "") or (
             absences[-1].get("body") or ""
         ).strip()
@@ -757,6 +1053,10 @@ def _seat_summary(seat: Dict[str, str], entries: Sequence[Dict[str, Any]]) -> st
     if not interesting:
         return "(no manifestation)"
     last = interesting[-1]
+    seq = int(last.get("seq") or 0)
+    if voided and seq in voided:
+        act = voided[seq]
+        return f"(void: seq {seq} by host protocol seq {act})"
     body = (last.get("body") or "").strip().replace("\n", " ")
     if len(body) > 400:
         body = body[:397] + "..."
@@ -779,7 +1079,9 @@ def _proposal_rows(
     return rows
 
 
-def _side_list(entries: Sequence[Dict[str, Any]], typ: str) -> str:
+def _side_list(
+    entries: Sequence[Dict[str, Any]], typ: str, void_map: Optional[Dict[int, int]] = None
+) -> str:
     items = [
         e
         for e in entries
@@ -788,7 +1090,17 @@ def _side_list(entries: Sequence[Dict[str, Any]], typ: str) -> str:
     ]
     if not items:
         return "none"
-    return ", ".join(f"{e.get('author')} (seq {e.get('seq')})" for e in items)
+    parts = []
+    for e in items:
+        seq = int(e.get("seq") or 0)
+        act = (void_map or {}).get(seq)
+        if act is not None:
+            parts.append(
+                f"{e.get('author')} (void: seq {seq} by host protocol seq {act})"
+            )
+        else:
+            parts.append(f"{e.get('author')} (seq {seq})")
+    return ", ".join(parts)
 
 
 def _seat_decision_entries(
@@ -852,6 +1164,7 @@ def render_record(
     )
 
     lines: List[str] = []
+    void_map = _void_map(entries)
     lines.append(f"# Brainstorm — {topic} · {ts}")
     lines.append("")
     lines.append("## Failure card")
@@ -861,7 +1174,7 @@ def render_record(
     lines.append("")
     lines.append("## Seats")
     for seat in roster:
-        lines.append(f"- {_seat_label(seat)}: {_seat_summary(seat, entries)}")
+        lines.append(f"- {_seat_label(seat)}: {_seat_summary(seat, entries, void_map)}")
     lines.append("")
     lines.append("## Root cause (the chain, not the symptom)")
     root_block = _extract_named_block(facts_text, "root cause")
@@ -900,8 +1213,8 @@ def render_record(
         f"{e.get('author')} (seq {e.get('seq')})" for e in objections
     ) or "none"
     chosen = _chosen_value(entries, outcome)
-    supporting = _side_list(entries, "support")
-    objecting = _side_list(entries, "objection")
+    supporting = _side_list(entries, "support", void_map)
+    objecting = _side_list(entries, "objection", void_map)
     lines.append(f"- chosen: {chosen}")
     lines.append(f"- supporting: {supporting}")
     lines.append(f"- objecting: {objecting}")
@@ -1014,6 +1327,22 @@ def gate_post(
             raise ProtocolError(V_RESULT_NOT_SEAT, f"requested_by={rb!r} is not a seat")
     if typ == "question" and not [a for a in addressed_to if a]:
         raise ProtocolError("question_unaddressed", "question requires --addressed-to")
+    if typ == "seat_rejoin":
+        if not [a for a in addressed_to if a]:
+            raise ProtocolError(
+                V_UNNAMED_ABSENCE, "seat_rejoin requires --addressed-to"
+            )
+        effective, authorized = _seat_rejoin_fields(body or "")
+        if effective is None:
+            raise ProtocolError(
+                V_REJOIN_NO_EFFECTIVE,
+                "seat_rejoin requires effective_from_seq:<n> in the body",
+            )
+        if not authorized:
+            raise ProtocolError(
+                V_REJOIN_NO_AUTH,
+                "seat_rejoin requires authorized_by:<name> in the body",
+            )
     if typ == "seat_absent":
         if not [a for a in addressed_to if a]:
             raise ProtocolError(V_UNNAMED_ABSENCE, "seat_absent requires --addressed-to")
@@ -1047,12 +1376,19 @@ def gate_post(
                 V_INSUFFICIENT_CROSS, "minimum 2 cross rounds before converge"
             )
 
-    # a new round may not open while a previous round has hanging questions
+    # a new round may not open while a previous round has hanging questions.
+    # A question asked IN round N is answered in round N+1 (protocol.md, worked
+    # example: "Round 2 cross. … Lucens answers the question") — so opening N+1
+    # is gated only on questions asked BEFORE round N, which have already had
+    # their answering round. Measured 2026-09-16 (floor 20260916-clean-run-lab-
+    # 164713): round 2 could never open because the round-1 openings' own
+    # questions were counted as hanging.
     if entries:
         max_round = max(int(e["round"]) for e in entries)
         if int(round_n) > max_round:
             present = present_seat_ids(roster, entries)
-            hanging = unanswered_questions(entries, present)
+            hanging = [q for q in unanswered_questions(entries, present)
+                       if int(q.get("round") or 0) < max_round]
             if hanging:
                 q = hanging[0]
                 raise ProtocolError(
@@ -1189,6 +1525,85 @@ def cmd_open(args: argparse.Namespace, stdout: TextIO, stderr: TextIO) -> int:
     return 0
 
 
+def _norm_tool_name(name: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "_", (name or "").strip().lower()).strip("_")
+
+
+def claimed_read_targets(body: str) -> List[str]:
+    out: List[str] = []
+    for m in _CLAIMED_READ_RE.finditer(body or ""):
+        target = (m.group("target") or "").strip().strip("\"'`")
+        if target:
+            out.append(target)
+    return out
+
+
+def job_record_tool_calls(record: Any) -> List[Any]:
+    """Return ``result.tool_calls`` from an A2A task record, else []."""
+    if not isinstance(record, dict):
+        return []
+    result = record.get("result")
+    if isinstance(result, dict) and "tool_calls" in result:
+        tc = result.get("tool_calls")
+    else:
+        tc = None
+    if isinstance(tc, list):
+        return tc
+    return []
+
+
+def load_job_record(path: str | Path) -> Any:
+    p = Path(path)
+    if not p.is_file():
+        raise ProtocolError("missing_job_record", str(p))
+    try:
+        return json.loads(p.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        raise ProtocolError("bad_job_record", str(exc)) from exc
+
+
+def _tool_call_name(call: Any) -> str:
+    if isinstance(call, str):
+        return call
+    if not isinstance(call, dict):
+        return ""
+    for key in ("tool", "name"):
+        v = call.get(key)
+        if isinstance(v, str) and v:
+            return v
+    fn = call.get("function")
+    if isinstance(fn, dict) and isinstance(fn.get("name"), str):
+        return fn["name"]
+    return ""
+
+
+def _tool_call_blob(call: Any) -> str:
+    if isinstance(call, str):
+        return call
+    try:
+        return json.dumps(call, ensure_ascii=False)
+    except (TypeError, ValueError):
+        return str(call)
+
+
+def tool_call_matches_claimed_read(call: Any, target: str) -> bool:
+    name = _norm_tool_name(_tool_call_name(call))
+    if name not in _READ_TOOL_NAMES:
+        return False
+    needle = (target or "").strip().strip("\"'`")
+    if not needle:
+        return True
+    return needle in _tool_call_blob(call)
+
+
+def unconfirmed_claimed_reads(body: str, tool_calls: Sequence[Any]) -> List[str]:
+    unconfirmed: List[str] = []
+    for target in claimed_read_targets(body):
+        if not any(tool_call_matches_claimed_read(c, target) for c in tool_calls):
+            unconfirmed.append(target)
+    return unconfirmed
+
+
 def cmd_post(args: argparse.Namespace, stdout: TextIO, stderr: TextIO) -> int:
     body_path = Path(args.body_file)
     if not body_path.is_file():
@@ -1241,6 +1656,84 @@ def cmd_post(args: argparse.Namespace, stdout: TextIO, stderr: TextIO) -> int:
         f"posted seq={entry['seq']} author={author} type={typ} "
         f"round={entry['round']} phase={phase}\n"
     )
+    job_record_path = (getattr(args, "job_record", None) or "").strip()
+    if job_record_path and not is_host(author, kind):
+        record = load_job_record(job_record_path)
+        unconfirmed = unconfirmed_claimed_reads(body, job_record_tool_calls(record))
+        if unconfirmed:
+            posted_seq = int(entry["seq"])
+            proto_body = (
+                f"fact {CLAIMED_READ_UNCONFIRMED} seq={posted_seq}\n"
+                "The posted entry claims a completed read/verify that the "
+                "supplied job record's result.tool_calls does not confirm."
+            )
+            current = load_entries(args.dir)
+            proto = make_entry(
+                seq=len(current) + 1,
+                ts=now_utc(),
+                round_n=int(args.round),
+                phase=phase,
+                author="host",
+                author_kind="host",
+                typ="protocol",
+                body=proto_body,
+                addressed_to=[],
+                answers=[],
+                requested_by="",
+                refs=[posted_seq],
+            )
+            gate_post(
+                author="host",
+                author_kind="host",
+                typ="protocol",
+                phase=phase,
+                round_n=int(args.round),
+                body=proto_body,
+                addressed_to=[],
+                answers=[],
+                requested_by="",
+                refs=[posted_seq],
+                entries=current,
+                roster=roster,
+                closed=bool(meta.get("closed")),
+            )
+            append_entry(args.dir, proto)
+            if is_lucens(author):
+                absent_body = (
+                    f"lucens_floor_silent\n"
+                    f"{CLAIMED_READ_UNCONFIRMED} seq={posted_seq}"
+                )
+                current = load_entries(args.dir)
+                absent = make_entry(
+                    seq=len(current) + 1,
+                    ts=now_utc(),
+                    round_n=int(args.round),
+                    phase=phase,
+                    author="host",
+                    author_kind="host",
+                    typ="seat_absent",
+                    body=absent_body,
+                    addressed_to=[author],
+                    answers=[],
+                    requested_by="",
+                    refs=[posted_seq],
+                )
+                gate_post(
+                    author="host",
+                    author_kind="host",
+                    typ="seat_absent",
+                    phase=phase,
+                    round_n=int(args.round),
+                    body=absent_body,
+                    addressed_to=[author],
+                    answers=[],
+                    requested_by="",
+                    refs=[posted_seq],
+                    entries=current,
+                    roster=roster,
+                    closed=bool(meta.get("closed")),
+                )
+                append_entry(args.dir, absent)
     return 0
 
 
@@ -1260,11 +1753,29 @@ def cmd_read(args: argparse.Namespace, stdout: TextIO, stderr: TextIO) -> int:
     return 0
 
 
+# Measured 2026-10-01: an inline brief of 161 KB was answered, 258 KB was silent.
+DEFAULT_INLINE_BUDGET_BYTES = 166000
+
+
 def cmd_round_brief(args: argparse.Namespace, stdout: TextIO, stderr: TextIO) -> int:
     text = load_floor_text(args.dir)
     lines = round_brief(text, int(args.round))
-    if lines:
-        stdout.write("\n".join(lines) + "\n")
+    out = ("\n".join(lines) + "\n") if lines else ""
+    size = len(out.encode("utf-8"))
+    budget = int(args.inline_budget_bytes)
+    # The measured size is always on stderr (the first sample of the record).
+    stderr.write(f"brief_bytes={size} inline_budget_bytes={budget}\n")
+    if size > budget:
+        # Never truncated, never summarised: the over-budget brief is refused by
+        # name and escalated to the host's split-by-round rule (protocol.md).
+        stderr.write(
+            "brief_exceeds_inline_budget "
+            + json.dumps({"bytes": size, "budget": budget})
+            + "\n"
+        )
+        return 2
+    if out:
+        stdout.write(out)
     return 0
 
 
@@ -1275,7 +1786,11 @@ def cmd_pending(args: argparse.Namespace, stdout: TextIO, stderr: TextIO) -> int
 
 
 def cmd_verify(args: argparse.Namespace, stdout: TextIO, stderr: TextIO) -> int:
+    entries = load_entries(args.dir)
     violations = verify_dir(args.dir)
+    for lo, hi, act in void_acts(entries):
+        span = f"{lo}" if lo == hi else f"{lo}..{hi}"
+        stdout.write(f"void seq={span} (host protocol seq={act})\n")
     if not violations:
         stdout.write("OK\n")
         return 0
@@ -1489,6 +2004,14 @@ def build_parser() -> argparse.ArgumentParser:
     post_p.add_argument("--refs", action="append", default=[])
     post_p.add_argument("--requested-by", default="", dest="requested_by")
     post_p.add_argument("--body-file", required=True, dest="body_file")
+    post_p.add_argument(
+        "--job-record",
+        default="",
+        dest="job_record",
+        help="optional path to the seat's A2A task record JSON; when set, "
+        "first-person completed-read/verify claims are checked against "
+        "result.tool_calls",
+    )
 
     read_p = sub.add_parser("read", help="print the floor")
     read_p.add_argument("--dir", required=True)
@@ -1500,6 +2023,14 @@ def build_parser() -> argparse.ArgumentParser:
     )
     brief_p.add_argument("--dir", required=True)
     brief_p.add_argument("--round", required=True, type=int)
+    brief_p.add_argument(
+        "--inline-budget-bytes",
+        type=int,
+        default=DEFAULT_INLINE_BUDGET_BYTES,
+        dest="inline_budget_bytes",
+        help="refuse (exit 2, brief_exceeds_inline_budget) a brief larger than "
+        "this many bytes; measured: 161 KB answered, 258 KB silent",
+    )
 
     pend_p = sub.add_parser("pending", help="unanswered questions and open research")
     pend_p.add_argument("--dir", required=True)

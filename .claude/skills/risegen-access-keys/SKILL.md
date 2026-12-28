@@ -1,3 +1,10 @@
+---
+name: risegen-access-keys
+description: >-
+  Procedure for any code assistant to reuse or create a RiseGen credential: user inference API
+  key, OAuth device grant, or application client credentials.
+---
+
 # risegen-access-keys — create, look up, or reuse RiseGen credentials
 
 Three credential families. Do not collapse them.

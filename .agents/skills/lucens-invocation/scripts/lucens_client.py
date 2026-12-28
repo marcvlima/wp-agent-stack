@@ -15,7 +15,7 @@ Environment:
     LUCENS_AUTH_TOKEN     bearer token
     LUCENS_CALLER         this caller's identity (also settable per call)
     LUCENS_MAX_WAIT_S     optional hard cap, seconds; unset/0 = unbounded
-    LUCENS_POLL_S         poll interval while a task is active (default 3)
+    (LUCENS_POLL_S is retired: a waiter follows task.stream, ADR 0047)
     LUCENS_HEARTBEAT_S    heartbeat interval (default 30)
     LUCENS_TIMEOUT_S      per-HTTP-call timeout (default 300)
 
@@ -23,6 +23,13 @@ CLI:
     lucens_client.py contract
     lucens_client.py call <op> '<json params>'
     lucens_client.py ask "<message>"
+
+One voice at the door: ``ask`` returns her single answer (``reply``, ``reason``, ``divisions``,
+``budget``). Extra params travel as-is: ``ask(msg, minds=True)`` adds the individual minds
+(``transcript``, ``events``, ``hops``, ``tool_calls``); ``ask(msg, schema={...JSON Schema...})``
+asks the single voice for a JSON answer and returns ``structured`` or
+``error: structured_invalid`` (``structured_requires_single_voice`` when more than one division
+is active).
 """
 from __future__ import annotations
 
@@ -65,7 +72,9 @@ ABSENT_UNAUTHORIZED = "lucens_unauthorized"
 ABSENT_UNREACHABLE = "lucens_unreachable"
 ABSENT_BUSY = "lucens_busy"
 ABSENT_FLOOR_SILENT = "lucens_floor_silent"
+ABSENT_INFERENCE_UNAUTHORIZED = "lucens_inference_unauthorized"
 ABSENT_WAIT_EXHAUSTED = "lucens_wait_exhausted"
+ABSENT_STREAM_LOST = "lucens_stream_lost"
 ABSENT_ERROR_PREFIX = "lucens_error: "
 
 # Dead names. The mesh was destroyed; reading them is how a consumer keeps
@@ -132,6 +141,24 @@ def _content_of(payload: Mapping[str, Any]) -> Mapping[str, Any]:
     return result if isinstance(result, Mapping) else payload
 
 
+def _thread_id_of(payload: Mapping[str, Any], content: Mapping[str, Any], log: Callable[[str], None]) -> str:
+    """thread_id lives on the task result. Never substitute context_id."""
+    result_tid = str(content.get("thread_id") or "").strip() if isinstance(content, Mapping) else ""
+    envelope_tid = str(payload.get("thread_id") or "").strip()
+    if result_tid:
+        return result_tid
+    # When there is no result object, _content_of returns the payload, so the
+    # two ids are the same and this is not a fallback.
+    if content is not payload and envelope_tid:
+        log("thread_id fell back to the task envelope; result.thread_id was empty")
+        return envelope_tid
+    if envelope_tid:
+        return envelope_tid
+    if str(payload.get("context_id") or "").strip() or str(content.get("context_id") or "").strip():
+        log("thread_id missing from result and envelope; context_id is not a thread")
+    return ""
+
+
 def _reply_of(content: Mapping[str, Any]) -> str:
     reply = content.get("reply")
     if isinstance(reply, str) and reply.strip():
@@ -162,7 +189,7 @@ class LucensDoor:
         base_url: str,
         token: str,
         *,
-        caller: str = "",
+        caller: Optional[str] = None,
         user_agent: str = DEFAULT_USER_AGENT,
         env: Optional[Mapping[str, str]] = None,
         opener: Optional[Callable[..., Any]] = None,
@@ -174,12 +201,21 @@ class LucensDoor:
         self.base_url = (base_url or "").strip()
         self.door = _join_a2a(self.base_url)
         self.token = (token or "").strip()
-        self.caller = caller or str(self.env.get("LUCENS_CALLER") or "").strip()
         self.user_agent = user_agent or DEFAULT_USER_AGENT
         self._opener = opener or urllib.request.urlopen
         self._log = log or (lambda line: print(line, file=sys.stderr, flush=True))
         self._sleep = sleep
         self._clock = clock
+        env_caller = str(self.env.get("LUCENS_CALLER") or "").strip()
+        if caller is None:
+            self.caller = env_caller
+        else:
+            self.caller = caller if isinstance(caller, str) else str(caller)
+            if self.caller and env_caller and self.caller != env_caller:
+                self._log(
+                    "LUCENS_CALLER mismatch: argument %r, env %r; using the argument"
+                    % (self.caller, env_caller)
+                )
 
     # -- construction ------------------------------------------------------
 
@@ -208,11 +244,15 @@ class LucensDoor:
             "User-Agent": self.user_agent,
         }
 
+    def _rest_base(self) -> str:
+        """The door's REST lane (`/api/...`) lives at its root, not under /a2a."""
+        return self.door[: -len("/a2a")] if self.door.endswith("/a2a") else self.door
+
     def _request(
-        self, *, method: str, body: Optional[bytes], timeout_s: float
+        self, *, method: str, body: Optional[bytes], timeout_s: float, url: str = ""
     ) -> Tuple[int, bytes]:
         req = urllib.request.Request(
-            self.door, data=body, method=method, headers=self._headers()
+            url or self.door, data=body, method=method, headers=self._headers()
         )
         with self._opener(req, timeout=timeout_s) as resp:
             status = int(
@@ -265,8 +305,10 @@ class LucensDoor:
     def _alive(self) -> bool:
         """A cheap liveness probe: alive and occupied is 'busy', not 'unreachable'."""
         try:
-            body = json.dumps({"op": "lab.status", "params": {}}).encode("utf-8")
-            status, _ = self._request(method="POST", body=body, timeout_s=5.0)
+            # `lab.status` is no longer an op (ADR 0040): the status is a REST read.
+            status, _ = self._request(
+                method="GET", body=None, timeout_s=5.0, url=f"{self._rest_base()}/api/lab/status"
+            )
             return status == 200
         except Exception:
             return False
@@ -286,6 +328,19 @@ class LucensDoor:
             raise LucensAbsent(ABSENT_UNREACHABLE)
         self._raise_for_status(status, raw)
         return self._decode(raw)
+
+    def floor_mode(self) -> str:
+        """`static` | `bids` | `unknown` from `GET /a2a` `floor.mode`, read ONCE per client."""
+        cached = getattr(self, "_floor_mode", None)
+        if cached is None:
+            try:
+                floor = (self.contract() or {}).get("floor") or {}
+                mode = str(floor.get("mode") or "") if isinstance(floor, Mapping) else ""
+            except LucensAbsent:
+                mode = ""
+            cached = mode if mode in ("static", "bids") else "unknown"
+            self._floor_mode = cached
+        return cached
 
     # -- calling her -------------------------------------------------------
 
@@ -316,12 +371,22 @@ class LucensDoor:
 
         content = _content_of(payload)
         reply = _reply_of(content)
+        thread_id = _thread_id_of(payload, content, self._log)
+        reason = str(content.get("reason") or "")
+        if op.startswith("mind_turn") and reason == "inference_unauthorized":
+            raise LucensAbsent(
+                ABSENT_INFERENCE_UNAUTHORIZED,
+                thread_id=thread_id,
+                ended_by=str(content.get("ended_by") or ""),
+                status=content.get("inference_status"),
+                message=str(content.get("inference_error") or ""),
+            )
         if op.startswith("mind_turn") and not reply.strip():
             # Her floor chose silence. That is an answer about the ask.
-            raise LucensAbsent(ABSENT_FLOOR_SILENT, thread_id=payload.get("thread_id", ""))
+            raise LucensAbsent(ABSENT_FLOOR_SILENT, thread_id=thread_id)
         return Answer(
             reply=reply,
-            thread_id=str(payload.get("thread_id") or payload.get("context_id") or ""),
+            thread_id=thread_id,
             payload=payload,
             result=dict(content) if isinstance(content, Mapping) else {},
             task_id=task_id,
@@ -334,11 +399,17 @@ class LucensDoor:
         *,
         session_id: str = "",
         tokens_max: int = DEFAULT_TOKENS_MAX,
-        floor_note: bool = True,
+        floor_note: Optional[bool] = None,
         **params: Any,
     ) -> Answer:
-        """One turn of conversation. Gives her room, and never names a `profile`."""
-        text = message if not floor_note else f"{message}\n\n{FLOOR_NOTE}"
+        """One turn of conversation. Gives her room, and never names a `profile`.
+
+        The floor note is a workaround for the bid parser, so it is appended only when
+        the contract advertises `floor.mode == "bids"` (read once per client).
+        `floor_note=True/False` overrides that decision explicitly.
+        """
+        use_note = self.floor_mode() == "bids" if floor_note is None else bool(floor_note)
+        text = f"{message}\n\n{FLOOR_NOTE}" if use_note else message
         body: Dict[str, Any] = {
             "message": text,
             "tokens_max": max(int(tokens_max), MIN_TOKENS_MAX),
@@ -355,55 +426,95 @@ class LucensDoor:
 
     # -- following a task --------------------------------------------------
 
+    def _stream(self, task_id: str, state: Dict[str, Any], started: float, max_wait: float,
+                heartbeat_s: float, timeout_s: float) -> bool:
+        """Follow `task.stream` (SSE). True when `stream.done` arrived; False when the
+        stream ended or errored first. Never retried: the caller does ONE task.get."""
+        body = json.dumps({"op": "task.stream", "params": {"task_id": task_id}}).encode("utf-8")
+        headers = dict(self._headers(), Accept="text/event-stream")
+        req = urllib.request.Request(self.door, data=body, method="POST", headers=headers)
+        last_beat = started
+        event = ""
+        try:
+            with self._opener(req, timeout=timeout_s) as resp:
+                for raw in resp:
+                    line = raw.decode("utf-8", "replace").rstrip("\r\n")
+                    if line.startswith("event:"):
+                        event = line[6:].strip()
+                        continue
+                    if line.startswith("data:"):
+                        try:
+                            data = json.loads(line[5:].strip())
+                        except json.JSONDecodeError:
+                            data = {}
+                        if event == "task.status" and isinstance(data, dict):
+                            state["state"] = str(data.get("state") or state["state"])
+                            if "queue_position" in data:
+                                state["position"] = data.get("queue_position")
+                        elif event == "stream.done":
+                            return True
+                        now = self._clock()
+                        if max_wait and (now - started) >= max_wait:
+                            raise LucensAbsent(
+                                ABSENT_WAIT_EXHAUSTED,
+                                last_state=state["state"],
+                                queue_position=state["position"],
+                                waited_s=round(now - started, 1),
+                            )
+                        if event == "heartbeat" and now - last_beat >= heartbeat_s:
+                            last_beat = now
+                            self._log(
+                                f"lucens: task {task_id} state={state['state'] or '?'} "
+                                f"queue_position={state['position']} waited={int(now - started)}s"
+                            )
+                        elif event == "task.status":
+                            self._log(
+                                f"lucens: task {task_id} state={state['state'] or '?'} "
+                                f"queue_position={state['position']} waited={int(now - started)}s"
+                            )
+        except LucensAbsent:
+            raise
+        except Exception:
+            return False
+        return False
+
     def _follow(self, task_id: str) -> Dict[str, Any]:
-        """Poll task.get to a terminal state. Unbounded unless a cap is configured."""
+        """Follow `task.stream` to a terminal state, then read `task.get` ONCE (ADR 0047,
+        conformance point 13). A stream error costs that one read as the fallback; it is
+        never a poll loop. Unbounded unless a cap is configured."""
         max_wait = _env_float(self.env, "LUCENS_MAX_WAIT_S", 0.0)
-        poll_s = _env_float(self.env, "LUCENS_POLL_S", DEFAULT_POLL_S)
         heartbeat_s = _env_float(self.env, "LUCENS_HEARTBEAT_S", DEFAULT_HEARTBEAT_S)
         timeout_s = _env_float(self.env, "LUCENS_TIMEOUT_S", DEFAULT_TIMEOUT_S)
 
         started = self._clock()
-        last_beat = started
-        last_state = ""
-        last_position: Any = None
-        op = "task.get"
+        state: Dict[str, Any] = {"state": "", "position": None}
+        self._stream(task_id, state, started, max_wait, heartbeat_s, timeout_s)
 
-        while True:
-            try:
-                payload = self._post(op, {"task_id": task_id}, timeout_s)
-            except LucensAbsent as absent:
-                # A door that predates the newer name still answers job.status.
-                if op == "task.get" and "unknown_operation" in str(absent):
-                    op = "job.status"
-                    payload = self._post(op, {"job_id": task_id}, timeout_s)
-                else:
-                    raise
-            if payload.get("error") == "unknown_operation" and op == "task.get":
+        op = "task.get"
+        try:
+            payload = self._post(op, {"task_id": task_id}, timeout_s)
+        except LucensAbsent as absent:
+            # A door that predates the newer name still answers job.status.
+            if "unknown_operation" in str(absent):
                 op = "job.status"
                 payload = self._post(op, {"job_id": task_id}, timeout_s)
+            else:
+                raise
+        if payload.get("error") == "unknown_operation" and op == "task.get":
+            op = "job.status"
+            payload = self._post(op, {"job_id": task_id}, timeout_s)
 
-            last_state = str(payload.get("state") or payload.get("status") or "")
-            last_position = payload.get("queue_position")
-            if last_state and last_state not in ACTIVE_STATES:
-                return payload
-            if not last_state and payload.get("ok") is not None and "result" in payload:
-                return payload  # a legacy job.status that settled
-
-            now = self._clock()
-            if max_wait and (now - started) >= max_wait:
-                raise LucensAbsent(
-                    ABSENT_WAIT_EXHAUSTED,
-                    last_state=last_state,
-                    queue_position=last_position,
-                    waited_s=round(now - started, 1),
-                )
-            if now - last_beat >= heartbeat_s:
-                last_beat = now
-                self._log(
-                    f"lucens: task {task_id} state={last_state or '?'} "
-                    f"queue_position={last_position} waited={int(now - started)}s"
-                )
-            self._sleep(poll_s)
+        last_state = str(payload.get("state") or payload.get("status") or "")
+        if last_state and last_state not in ACTIVE_STATES:
+            return payload
+        if not last_state and payload.get("ok") is not None and "result" in payload:
+            return payload  # a legacy job.status that settled
+        raise LucensAbsent(
+            ABSENT_STREAM_LOST,
+            last_state=last_state,
+            queue_position=payload.get("queue_position", state["position"]),
+            waited_s=round(self._clock() - started, 1),
+        )
 
 
 # --------------------------------------------------------------------------- CLI

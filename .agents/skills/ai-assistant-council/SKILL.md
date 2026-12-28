@@ -1,6 +1,7 @@
 ---
 name: ai-assistant-council
-description: Convene the AI Assistant Council — MoE-gated deliberation ("all hear,
+description: >-
+  Convene the AI Assistant Council — MoE-gated deliberation ("all hear,
   few speak") by 16 world-class seats covering the whole AI stack an assistant
   touches: real-time voice pipeline, LLM serving & prefill cache, orchestration
   harness, conversational UX, grounding & safety, edge performance & portability,

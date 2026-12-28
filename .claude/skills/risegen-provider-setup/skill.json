@@ -3,7 +3,7 @@
   "name": "risegen-provider-setup",
   "displayName": "risegen-provider-setup — configure RiseGen AI as a provider",
   "packageId": "@holding-central-ai-assets/risegen-provider-setup",
-  "version": "1.0.0",
+  "version": "1.1.1",
   "description": "Procedure for any code assistant to configure RiseGen AI as an inference provider in IDEs, SDKs, and other products.",
   "author": "Marcus Vinícius de Lima (holding)",
   "license": "MIT",
@@ -15,6 +15,7 @@
     "skillGuide": "SKILL.md",
     "gateway": "references/gateway.md",
     "products": "references/products.md",
+    "traeAddModels": "scripts/trae_add_models.mjs",
     "seedScript": "scripts/seed_trae_cache.py"
   },
   "usage": {

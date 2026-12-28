@@ -3,55 +3,23 @@
 set -euo pipefail
 
 HOLDING="$(cd "$(dirname "$0")/../.." && pwd)"
+# shellcheck source=../../scripts/fleet-repos.sh
+source "$HOLDING/scripts/fleet-repos.sh"
 SKILL_SRC="$HOLDING/shared-infra-sot"
 MARKER_BEGIN="<!-- HOLDING-SHARED-INFRA-SOT:BEGIN -->"
 MARKER_END="<!-- HOLDING-SHARED-INFRA-SOT:END -->"
 DEP="marcvlima/holding-central-ai-assets/shared-infra-sot"
 DRY_RUN="${DRY_RUN:-0}"
 
-DEFAULT_REPOS=(
-  "$HOLDING"
-  "/Users/marcusviniciusdelima/risegen/holding-shared-infra"
-  "/Users/marcusviniciusdelima/risegen/risegen-inference-connector"
-  "/Users/marcusviniciusdelima/risegen/risegen-hub"
-  "/Users/marcusviniciusdelima/risegen/risegen-ai-platform"
-  "/Users/marcusviniciusdelima/risegen/risegen-code"
-  "/Users/marcusviniciusdelima/risegen/risegen-agentic-backlog-gate"
-  "/Users/marcusviniciusdelima/risegen/risegen-dex"
-  "/Users/marcusviniciusdelima/risegen/risegen-shared"
-  "/Users/marcusviniciusdelima/risegen/risegen-tools"
-  "/Users/marcusviniciusdelima/risegen/risegen-lucensmind"
-  "/Users/marcusviniciusdelima/risegen/risegen-model-runtime"
-  "/Users/marcusviniciusdelima/risegen/risegen-designsystem"
-  "/Users/marcusviniciusdelima/risegen/risegen-brandsystem"
-  "/Users/marcusviniciusdelima/risegen/risegen-spatium"
-  "/Users/marcusviniciusdelima/risegen/risegen-opencode-engine"
-  "/Users/marcusviniciusdelima/risegen/designsystem-master"
-  "/Users/marcusviniciusdelima/risegen/hub"
-  "/Users/marcus/Developer/risegen/risegen-hub"
-  "/Users/marcus/Developer/risegen/risegen-ai-platform"
-  "/Users/marcus/Developer/risegen/risegen-code"
-  "/Users/marcus/Developer/risegen/risegen-inference-connector"
-  "/Users/marcus/Developer/risegen/risegen-agentic-backlog-gate"
-  "/Users/marcus/Developer/risegen/risegen-dex"
-  "/Users/marcus/Developer/risegen/risegen-shared"
-  "/Users/marcus/Developer/risegen/risegen-tools"
-  "/Users/marcus/Developer/risegen/risegen-lucensmind"
-  "/Users/marcus/Developer/risegen/risegen-model-runtime"
-  "/Users/marcus/Developer/risegen/risegen-designsystem"
-  "/Users/marcus/Developer/risegen/risegen-brandsystem"
-  "/Users/marcus/Developer/risegen/risegen-spatium"
-  "/Users/marcus/Developer/risegen/risegen-opencode-engine"
-  "/Users/marcus/Developer/risegen/designsystem-master"
-  "/Users/marcus/Developer/risegen/hub"
-  "/tmp/holding-secrets-work/holding-general-secrets"
-)
-
 if [[ -n "${REPOS:-}" ]]; then
   # shellcheck disable=SC2206
   REPO_LIST=($REPOS)
 else
-  REPO_LIST=("${DEFAULT_REPOS[@]}")
+  REPO_LIST=()
+  while IFS= read -r spec; do
+    [[ -z "$spec" ]] && continue
+    REPO_LIST+=("${spec#*|}")
+  done < <(fleet_specs)
 fi
 
 # Discover git repos under RISEGEN_ROOT (one level of children)

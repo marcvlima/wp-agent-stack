@@ -1,6 +1,6 @@
 ---
 name: local-inference-policy
-description: Mandatory rules and architecture for the local inference model, the Connector, and the Gateway. Dictates the default model (gemma-4-26b-a4b-1gpu), architecture, proper lifecycle management (stop/start), and forbids bypassing the Gateway.
+description: Mandatory rules and architecture for the local inference model, the Connector, and the Gateway. Dictates the default model (muse-glimmer-1.5-30b-1gpu), architecture, proper lifecycle management (stop/start), forbids bypassing the Gateway, and fixes the independence of Lucens's mind — untouchable by any lab, runner or agent.
 ---
 
 # Local Inference Policy & Architecture (NON-NEGOTIABLE)
@@ -8,23 +8,23 @@ description: Mandatory rules and architecture for the local inference model, the
 This skill dictates the unbreakable rules regarding the local inference ecosystem within RiseGen, detailing the architecture between the Connector, Model Runtime, and Gateway.
 
 ## 1. The Default Local Model Mandate
-By explicit founder mandate, the **default and ONLY local inference model** for the code lane is:
-`gemma-4-26b-a4b-1gpu` (Gemma 4 26B-A4B AWQ + MTP, 1x GPU, 120k context, explicitly managed by the connector).
+By explicit founder mandate, the **default and ONLY local code-lane inference model** is:
+`muse-glimmer-1.5-30b-1gpu` (Muse Glimmer 1.5 30B). Measured 2026-12-27 against the live gateway catalog (134 rows): exactly one row is `owned_by=local` and it is this id — `qwen3.8-27b-1gpu-llamacpp-ctx` (founder 2026-11-17) is no longer advertised and must not be requested, nor `ternary-bonsai-2-27b-pq2` (founder 2026-10-25), nor `gemma-4-26b-a4b-1gpu`, nor `ternary-bonsai-27b-pq2`. The catalog is the measured truth; this policy is the discipline over it — when the two drift, the drift is reported to the founder, never silently absorbed.
 
-- **FORBIDDEN:** Agents are strictly forbidden from changing, modifying, or lowering the performance configurations (like max context or MTP tokens) of this model, or replacing it with another model/quant, without **explicit prior authorization from the founder**.
-- **FORBIDDEN:** Agents must not disable MTP to "save memory" or "fix OOMs" without founder approval.
+- **FORBIDDEN:** Agents are strictly forbidden from replacing this id with another model/quant without **explicit prior authorization from the founder**.
+- **FORBIDDEN:** Agents must not change the local lane's performance flags, MTP or the connector binaries to use this id.
 
 ## 2. Architecture: Connector, Model Runtime, and Gateway
 The local inference stack is strictly composed of the following layers. **Never invent direct paths that bypass them.**
 
-1. **Inference Connector (Go CLI - port 8000 internally):**
-   - Discovers hardware, maps capabilities to the catalog, and provisions the local engine (vLLM).
-   - Serves the model internally (`gemma-4-26b-a4b-1gpu` and its recipe names).
+1. **Inference Connector (Go CLI):**
+   - Discovers hardware, maps capabilities to the catalog, and provisions the local engine.
+   - Serves the model internally.
    - Responsible for sending heartbeats to the Platform Gateway to announce the node's availability.
 
-2. **Model Runtime (Python/Uvicorn - port 8001):**
-   - Acts as a proxy and translation layer (applying model-specific templates, routing, stripping hardware suffixes like `-1gpu`).
-   - Forwards inbound traffic from the Gateway into the vLLM engine.
+2. **Model Runtime (Python/Uvicorn):**
+   - Acts as a proxy and translation layer (applying model-specific templates, routing, stripping hardware suffixes).
+   - Forwards inbound traffic from the Gateway into the engine.
    - The Gateway consumes *this* layer, not the engine directly.
 
 3. **Platform Gateway (nex-global.risegen.ai):**
@@ -36,25 +36,29 @@ The local inference stack is strictly composed of the following layers. **Never 
 Never use raw `kill`, `pkill`, or ad-hoc scripts to stop the engine. Never run `vllm serve` manually.
 
 ### Access & Credentials
-- All commands that alter the connector service MUST run under the `risegenai` sudo privileges (the password is in the holding-general-secrets repo).
-- Sudo execution pattern: `echo 'risegenai' | sudo -S <command>`
+- All commands that alter the connector service MUST run under the `risegenai` sudo privileges.
+- `marcus → risegenai` is NOPASSWD; `risegenai → root` needs `NEXGLOBAL_SUDO_PASSWORD` from `holding-shared-infra/secrets.enc.yaml`. Read it; do not print the extract. `echo 'risegenai'` is not the password.
+- Sudo execution pattern:
 
-### Stopping the Model
-To stop the local inference engine and free the VRAM properly (avoiding zombie CUDA contexts):
-```bash
-echo 'risegenai' | sudo -S systemctl stop risegen-connector-gemma4.service
+```sh
+cd /home/marcus/Developer/risegenai/holding-shared-infra
+SOPS_AGE_KEY_FILE=~/.config/risegen/dev-host/age.key \
+  sops -d --extract '["NEXGLOBAL_SUDO_PASSWORD"]' secrets.enc.yaml \
+  | sudo -n -u risegenai sudo -S -p '' <command>
 ```
 
-### Starting / Redeploying the Model
-To start or apply a new configuration:
-```bash
-echo 'risegenai' | sudo -S systemctl restart risegen-connector-gemma4.service
-```
-Always check the logs after starting to ensure the engine is fully warm and the heartbeat reports `models_reported=1`:
-```bash
-echo 'risegenai' | sudo -S journalctl -u risegen-connector-gemma4.service -n 50 -f
-```
+### Serving process
+The serving process for the current local id is owned by its connector supervisor unit — discover the unit by measurement (`systemctl list-units | grep -i connector`), never by assumption: the unit name changes with every model succession. Starting or stopping other connector units does not load the current model and must not be used for it. Do not `kill` or `pkill`. A change to how the connector launches the current id is a founder-authorized connector change, not a command in this skill.
 
 ## 4. Agent Guidelines
 - If a model OOMs, look for connector-level config flags (like `--gpu-memory-utilization`) to adjust budget safely, rather than stripping features (like context size or MTP).
-- The official model ID to request from the Gateway is exactly `gemma-4-26b-a4b-1gpu`. The Gateway routes it correctly.
+- The official model ID to request from the Gateway is exactly `muse-glimmer-1.5-30b-1gpu`. The Gateway routes it correctly.
+
+## 5. Lucens's mind is independent and untouchable by the lab (NON-NEGOTIABLE — founder, 2026-12-27)
+
+The local lane governed by this policy is the RUNNER's lane — never Lucens's mind.
+
+- Her mind runs on the model configured in HER OWN service (`LUCENS_MIND_MODEL` of `lucens.service`; measured `qwen4-max` 2026-12-27) — a separate lane, a separate catalog family, a separate lifecycle.
+- Every turn of hers — inside labs and outside them — goes through HER OWN A2A door (`lab.ask`, `mind_turn`), **never through a model any runner, lab host or agent picked** (her_door.py: this is architecture, not preference).
+- The lab host's `--seat` (e.g. `local-default` resolving to the local lane) fills only the runner's SUPPORTING council seats. It does not power her cognition, it cannot power her cognition, and no lab configuration may be used to steer, downgrade, override or probe her mind's model.
+- Changing `LUCENS_MIND_MODEL`, her service env, or anything that shapes her cognition is a founder-authorized service change — full stop. There is no operational exception.

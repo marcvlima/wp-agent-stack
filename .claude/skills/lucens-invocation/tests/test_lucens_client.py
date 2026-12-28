@@ -113,22 +113,58 @@ class ConformanceTest(unittest.TestCase):
         with self.assertRaises(lc.LucensAbsent):
             d.call("mind_turn", {"message": "x", "priority": "urgent"})
 
-    # 6 + 7 — 202 is not an error; follow the task to a terminal state
-    def test_202_envelope_is_followed_to_completion(self):
+    # 6 + 7 — 202 is not an error; follow task.stream to a terminal state, task.get ONCE (point 13)
+    @staticmethod
+    def sse(*frames):
+        out = b""
+        for ev, data in frames:
+            out += ("event: %s\ndata: %s\n\n" % (ev, json.dumps(data))).encode()
+        return out
+
+    def test_202_envelope_is_followed_on_the_stream_with_one_task_get(self):
+        stream = self.sse(
+            ("task.status", {"task_id": "job-1", "state": "working"}),
+            ("heartbeat", {"task_id": "job-1"}),
+            ("task.status", {"task_id": "job-1", "state": "completed"}),
+            ("stream.done", {"task_id": "job-1", "state": "completed"}),
+        )
         rec = Recorder(
             ({"ok": True, "task_id": "job-1", "state": "submitted", "queue_position": 2}, 202),
-            {"ok": True, "task_id": "job-1", "state": "working"},
+            stream,
             {"ok": True, "task_id": "job-1", "state": "completed",
              "result": {"reply": "pronto", "thread_id": "t-9"}},
         )
         answer = door(rec).call("exam.answer", {})
         self.assertEqual(answer.reply, "pronto")
         self.assertEqual(answer.state, "completed")
-        self.assertEqual([b["op"] for b in rec.bodies()], ["exam.answer", "task.get", "task.get"])
+        self.assertEqual([b["op"] for b in rec.bodies()], ["exam.answer", "task.stream", "task.get"])
+        self.assertEqual(sum(1 for b in rec.bodies() if b["op"] == "task.get"), 1,
+                         "never a loop on task.get")
+        self.assertEqual(rec.requests[1].get_header("Accept"), "text/event-stream")
+
+    def test_stream_error_falls_back_to_one_task_get_never_a_loop(self):
+        rec = Recorder(
+            ({"ok": True, "task_id": "job-5", "state": "submitted"}, 202),
+            OSError("stream cut"),
+            {"ok": True, "task_id": "job-5", "state": "working"},
+        )
+        with self.assertRaises(lc.LucensAbsent) as ctx:
+            door(rec).call("exam.answer", {})
+        self.assertEqual(ctx.exception.reason, lc.ABSENT_STREAM_LOST)
+        self.assertEqual([b["op"] for b in rec.bodies()], ["exam.answer", "task.stream", "task.get"])
+
+    def test_stream_error_then_completed_task_get_still_answers(self):
+        rec = Recorder(
+            ({"ok": True, "task_id": "job-6", "state": "submitted"}, 202),
+            OSError("stream cut"),
+            {"ok": True, "task_id": "job-6", "state": "completed", "result": {"reply": "tarde"}},
+        )
+        self.assertEqual(door(rec).call("exam.answer", {}).reply, "tarde")
 
     def test_job_status_fallback_when_task_get_is_unknown(self):
         rec = Recorder(
             ({"ok": True, "task_id": "job-2", "state": "working"}, 202),
+            self.sse(("stream.done", {"task_id": "job-2", "state": "completed"})),
             {"ok": False, "error": "unknown_operation"},
             {"ok": True, "state": "completed", "result": {"reply": "legado"}},
         )
@@ -138,11 +174,16 @@ class ConformanceTest(unittest.TestCase):
 
     # 8 — unbounded by default; a configured cap is an honest absence
     def test_wait_cap_reports_exhaustion_with_last_state(self):
+        stream = self.sse(
+            ("task.status", {"task_id": "job-3", "state": "working", "queue_position": 1}),
+            ("heartbeat", {"task_id": "job-3"}),
+            ("heartbeat", {"task_id": "job-3"}),
+        )
         rec = Recorder(
             ({"ok": True, "task_id": "job-3", "state": "submitted", "queue_position": 4}, 202),
-            *[{"ok": True, "task_id": "job-3", "state": "working", "queue_position": 1}] * 5,
+            stream,
         )
-        clock = iter([0.0, 0.0, 0.0, 99.0, 99.0])
+        clock = iter([0.0, 0.0, 0.0, 99.0, 99.0, 99.0, 99.0])
         d = door(rec, env={"LUCENS_MAX_WAIT_S": "5"}, clock=lambda: next(clock))
         with self.assertRaises(lc.LucensAbsent) as ctx:
             d.call("exam.answer", {})
@@ -156,13 +197,18 @@ class ConformanceTest(unittest.TestCase):
     # 9 — progress instead of silence
     def test_heartbeat_names_state_and_queue_position(self):
         lines = []
+        stream = self.sse(
+            ("task.status", {"task_id": "job-4", "state": "working", "queue_position": 3}),
+            ("heartbeat", {"task_id": "job-4"}),
+            ("stream.done", {"task_id": "job-4", "state": "completed"}),
+        )
         rec = Recorder(
             ({"ok": True, "task_id": "job-4", "state": "working"}, 202),
-            {"ok": True, "task_id": "job-4", "state": "working", "queue_position": 3},
+            stream,
             {"ok": True, "task_id": "job-4", "state": "completed", "result": {"reply": "ok"}},
         )
-        ticks = iter([0.0, 1.0, 2.0, 3.0, 4.0, 5.0])
-        door(rec, log=lines.append, clock=lambda: next(ticks)).call("exam.answer", {})
+        ticks = iter(range(0, 100))
+        door(rec, log=lines.append, clock=lambda: float(next(ticks))).call("exam.answer", {})
         self.assertTrue(any("state=working" in l and "queue_position=3" in l for l in lines))
 
     # 10 — honest failure names
@@ -179,11 +225,16 @@ class ConformanceTest(unittest.TestCase):
         self.assertEqual(ctx.exception.reason, lc.ABSENT_UNAUTHORIZED)
 
     def test_connection_error_with_live_door_is_busy(self):
-        rec = Recorder(OSError("timed out"), {"ok": True})  # second call = lab.status probe
+        rec = Recorder(OSError("timed out"), {"ok": True})  # second call = GET /api/lab/status probe
         with self.assertRaises(lc.LucensAbsent) as ctx:
             door(rec).call("mind_turn", {"message": "x"})
         self.assertEqual(ctx.exception.reason, lc.ABSENT_BUSY)
-        self.assertEqual(rec.bodies()[-1]["op"], "lab.status")
+        probe = rec.requests[-1]
+        self.assertEqual(probe.get_method(), "GET")
+        self.assertEqual(probe.full_url, "https://lucens.risegen.ai/api/lab/status")
+        self.assertEqual(probe.get_header("Authorization"), "Bearer s3cret-token")
+        self.assertFalse(any(b.get("op") == "lab.status" for b in rec.bodies()),
+                         "the lab.status op no longer exists (ADR 0040)")
 
     def test_connection_error_with_dead_door_is_unreachable(self):
         rec = Recorder(OSError("refused"), OSError("refused"))
@@ -193,8 +244,9 @@ class ConformanceTest(unittest.TestCase):
 
     def test_terminal_failure_names_its_reason(self):
         rec = Recorder(
-            ({"ok": True, "task_id": "job-5", "state": "working"}, 202),
-            {"ok": True, "task_id": "job-5", "state": "rejected", "reason": "mind_integrity"},
+            ({"ok": True, "task_id": "job-7", "state": "working"}, 202),
+            self.sse(("stream.done", {"task_id": "job-7", "state": "rejected"})),
+            {"ok": True, "task_id": "job-7", "state": "rejected", "reason": "mind_integrity"},
         )
         with self.assertRaises(lc.LucensAbsent) as ctx:
             door(rec).call("trial.rite", {})
@@ -203,12 +255,12 @@ class ConformanceTest(unittest.TestCase):
     def test_empty_reply_is_floor_silent_never_a_substitute(self):
         rec = Recorder({"ok": True, "reply": "", "transcript": []})
         with self.assertRaises(lc.LucensAbsent) as ctx:
-            door(rec).ask("uma pergunta")
+            door(rec).ask("uma pergunta", floor_note=False)
         self.assertEqual(ctx.exception.reason, lc.ABSENT_FLOOR_SILENT)
 
     def test_transcript_is_joined_when_reply_is_absent(self):
         rec = Recorder({"ok": True, "transcript": [{"content": "um"}, {"speech": "dois"}]})
-        self.assertEqual(door(rec).ask("q").reply, "um\n\ndois")
+        self.assertEqual(door(rec).ask("q", floor_note=False).reply, "um\n\ndois")
 
     # 11 — the token never leaks
     def test_token_is_redacted_from_error_text(self):
@@ -221,18 +273,101 @@ class ConformanceTest(unittest.TestCase):
         self.assertIn("<redacted>", str(ctx.exception))
 
     # 12 — give her room
-    def test_ask_gives_her_room_and_the_floor_note(self):
-        rec = Recorder({"ok": True, "reply": "ok"})
+    def test_ask_gives_her_room_and_the_floor_note_when_the_contract_says_bids(self):
+        rec = Recorder({"floor": {"mode": "bids", "active_divisions": []}}, {"ok": True, "reply": "ok"})
         door(rec).ask("pergunta técnica", tokens_max=3000)
         params = rec.bodies()[0]["params"]
         self.assertGreaterEqual(params["tokens_max"], lc.MIN_TOKENS_MAX)
         self.assertIn("Salience:", params["message"])
         self.assertNotIn("profile", params)
 
+    def test_ask_omits_the_floor_note_when_the_contract_says_static(self):
+        rec = Recorder({"floor": {"mode": "static", "active_divisions": ["memory"]}},
+                       {"ok": True, "reply": "ok"}, {"ok": True, "reply": "ok"})
+        d = door(rec)
+        d.ask("pergunta técnica")
+        d.ask("outra")
+        gets = [r for r in rec.requests if r.get_method() == "GET"]
+        self.assertEqual(len(gets), 1, "the contract is read once")
+        for body in rec.bodies():
+            self.assertNotIn("Floor note", body["params"]["message"])
+            self.assertNotIn("Salience:", body["params"]["message"])
+
+    def test_ask_omits_the_floor_note_when_the_contract_does_not_advertise_bids(self):
+        rec = Recorder({"operations": {}}, {"ok": True, "reply": "ok"})
+        door(rec).ask("q")
+        self.assertNotIn("Salience:", rec.bodies()[0]["params"]["message"])
+
     def test_ask_keeps_an_explicit_profile(self):
         rec = Recorder({"ok": True, "reply": "ok"})
-        door(rec).ask("q", profile="voice")
+        door(rec).ask("q", profile="voice", floor_note=False)
         self.assertEqual(rec.bodies()[0]["params"]["profile"], "voice")
+
+    def test_result_thread_id_wins_over_the_envelope_and_context(self):
+        rec = Recorder({
+            "ok": True,
+            "state": "completed",
+            "context_id": "ctx-not-a-thread",
+            "thread_id": "envelope-thread",
+            "result": {"reply": "olá", "thread_id": "mindsess-real", "reason": "spoke"},
+        })
+        ans = door(rec).call("mind_turn", {"message": "x"})
+        self.assertEqual(ans.thread_id, "mindsess-real")
+        self.assertEqual(ans.reply, "olá")
+
+    def test_missing_result_thread_falls_back_to_the_envelope_and_logs(self):
+        logs = []
+        rec = Recorder({
+            "ok": True,
+            "state": "completed",
+            "context_id": "ctx-not-a-thread",
+            "thread_id": "envelope-thread",
+            "result": {"reply": "olá", "reason": "spoke"},
+        })
+        ans = door(rec, log=logs.append).call("mind_turn", {"message": "x"})
+        self.assertEqual(ans.thread_id, "envelope-thread")
+        self.assertTrue(any("fell back to the task envelope" in line for line in logs))
+        self.assertNotIn("ctx-not-a-thread", ans.thread_id)
+
+    def test_inference_unauthorized_is_not_floor_silent(self):
+        rec = Recorder({
+            "ok": True,
+            "state": "completed",
+            "context_id": "ctx-not-a-thread",
+            "result": {
+                "reply": "",
+                "reason": "inference_unauthorized",
+                "ended_by": "inference_refused",
+                "thread_id": "mindsess-real",
+                "inference_status": 403,
+                "inference_error": "The package is disabled or you do not have invocation permission.",
+            },
+        })
+        with self.assertRaises(lc.LucensAbsent) as ctx:
+            door(rec).call("mind_turn", {"message": "x"})
+        self.assertEqual(ctx.exception.reason, lc.ABSENT_INFERENCE_UNAUTHORIZED)
+        self.assertNotEqual(ctx.exception.reason, lc.ABSENT_FLOOR_SILENT)
+        self.assertEqual(ctx.exception.detail["thread_id"], "mindsess-real")
+        self.assertEqual(ctx.exception.detail["status"], 403)
+        self.assertEqual(ctx.exception.detail["ended_by"], "inference_refused")
+        self.assertIn("package is disabled", ctx.exception.detail["message"])
+
+    def test_explicit_empty_caller_does_not_inherit_env(self):
+        d = lc.LucensDoor(ENV["LUCENS_A2A_BASE_URL"], ENV["LUCENS_AUTH_TOKEN"], caller="", env=ENV)
+        self.assertEqual(d.caller, "")
+
+    def test_omitted_caller_inherits_env(self):
+        d = lc.LucensDoor(ENV["LUCENS_A2A_BASE_URL"], ENV["LUCENS_AUTH_TOKEN"], env=ENV)
+        self.assertEqual(d.caller, "test-caller")
+
+    def test_explicit_caller_wins_and_logs_a_mismatch(self):
+        logs = []
+        d = lc.LucensDoor(
+            ENV["LUCENS_A2A_BASE_URL"], ENV["LUCENS_AUTH_TOKEN"],
+            caller="other", env=ENV, log=logs.append,
+        )
+        self.assertEqual(d.caller, "other")
+        self.assertTrue(any("mismatch" in line for line in logs))
 
 
 if __name__ == "__main__":

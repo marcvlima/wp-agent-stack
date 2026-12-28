@@ -11,34 +11,36 @@ targets:
 - cursor
 - copilot
 - windsurf
+- agent-skills
 includes: auto
 dependencies:
   apm:
-    - marcvlima/holding-central-ai-assets/speckit-abg-bridge
-    - marcvlima/holding-central-ai-assets/sdd-session-scope
-    - marcvlima/holding-central-ai-assets/session-handoff
-    - marcvlima/holding-central-ai-assets/gen-session-recovery
-    - marcvlima/holding-central-ai-assets/agent-self-evolution
-    - marcvlima/holding-central-ai-assets/rdp-session-preservation
-    - marcvlima/holding-central-ai-assets/risegen-provider-setup
-    - marcvlima/holding-central-ai-assets/risegen-access-keys
-    - marcvlima/holding-central-ai-assets/quality-enforcement
-    - marcvlima/holding-central-ai-assets/local-inference-policy
-    - marcvlima/holding-central-ai-assets/gen-prodops-enhancement
-    - marcvlima/holding-central-ai-assets/brainstorm-floor
-    - marcvlima/holding-central-ai-assets/lucens-invocation
-    - marcvlima/holding-central-ai-assets/life-assistant-council
-    - marcvlima/holding-central-ai-assets/agentic-development-council
-    - marcvlima/holding-central-ai-assets/product-operations-council
-    - marcvlima/holding-central-ai-assets/spaces-automation-council
-    - marcvlima/holding-central-ai-assets/ai-ml-implementation-council
-    - marcvlima/holding-central-ai-assets/ai-assistant-council
-    - marcvlima/holding-central-ai-assets/moe-council-builder
-  - marcvlima/holding-central-ai-assets/shared-infra-sot
-  - marcvlima/holding-central-ai-assets/architecture-council
-  - marcvlima/holding-central-ai-assets/product-taxonomy-council
-  - marcvlima/holding-central-ai-assets/mandatory-soft-skills-for-agents
-  - marcvlima/holding-central-ai-assets/rise-flow
-  - marcvlima/holding-central-ai-assets/development-flow
-  - marcvlima/holding-central-ai-assets/agency-brainstorm
+    - marcvlima/holding-central-ai-assets/plan-fidelity#plan-fidelity-v1.0.0
+    - marcvlima/holding-central-ai-assets/speckit-abg-bridge#speckit-abg-bridge-v0.2.0
+    - marcvlima/holding-central-ai-assets/sdd-session-scope#sdd-session-scope-v1.0.0
+    - marcvlima/holding-central-ai-assets/session-handoff#session-handoff-v1.3.0
+    - marcvlima/holding-central-ai-assets/gen-session-recovery#gen-session-recovery-v1.1.0
+    - marcvlima/holding-central-ai-assets/agent-self-evolution#agent-self-evolution-v1.23.0
+    - marcvlima/holding-central-ai-assets/rdp-session-preservation#rdp-session-preservation-v1.1.0
+    - marcvlima/holding-central-ai-assets/risegen-provider-setup#risegen-provider-setup-v1.1.1
+    - marcvlima/holding-central-ai-assets/risegen-access-keys#risegen-access-keys-v1.0.1
+    - marcvlima/holding-central-ai-assets/quality-enforcement#quality-enforcement-v1.4.0
+    - marcvlima/holding-central-ai-assets/local-inference-policy#local-inference-policy-v1.2.0
+    - marcvlima/holding-central-ai-assets/gen-prodops-enhancement#gen-prodops-enhancement-v2.10.1
+    - marcvlima/holding-central-ai-assets/brainstorm-floor#brainstorm-floor-v1.3.0
+    - marcvlima/holding-central-ai-assets/lucens-invocation#lucens-invocation-v1.1.0
+    - marcvlima/holding-central-ai-assets/life-assistant-council#life-assistant-council-v1.0.1
+    - marcvlima/holding-central-ai-assets/agentic-development-council#agentic-development-council-v1.0.1
+    - marcvlima/holding-central-ai-assets/product-operations-council#product-operations-council-v1.0.1
+    - marcvlima/holding-central-ai-assets/spaces-automation-council#spaces-automation-council-v1.0.0
+    - marcvlima/holding-central-ai-assets/ai-ml-implementation-council#ai-ml-implementation-council-v2.2.0
+    - marcvlima/holding-central-ai-assets/ai-assistant-council#ai-assistant-council-v1.2.1
+    - marcvlima/holding-central-ai-assets/moe-council-builder#moe-council-builder-v1.1.0
+    - marcvlima/holding-central-ai-assets/shared-infra-sot#shared-infra-sot-v1.0.0
+    - marcvlima/holding-central-ai-assets/architecture-council#architecture-council-v1.4.0
+    - marcvlima/holding-central-ai-assets/product-taxonomy-council#product-taxonomy-council-v2.0.0
+    - marcvlima/holding-central-ai-assets/mandatory-soft-skills-for-agents#mandatory-soft-skills-for-agents-v1.0.0
+    - marcvlima/holding-central-ai-assets/rise-flow#rise-flow-v1.0.0
+    - marcvlima/holding-central-ai-assets/development-flow#development-flow-v1.0.1
+    - marcvlima/holding-central-ai-assets/agency-brainstorm#agency-brainstorm-v1.5.0
   mcp: []

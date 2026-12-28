@@ -3,7 +3,7 @@
   "name": "rdp-session-preservation",
   "displayName": "rdp-session-preservation — never disrupt the current remote/graphical session without signalling, risk analysis and the user's decision",
   "packageId": "@holding-central-ai-assets/rdp-session-preservation",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "MANDATORY before any change touching RDP / remote desktop or the graphical session it shows. Inventory the live session, classify each command (none / reconnect / session-ending), signal with a risk analysis before executing, wait for the user's explicit decision, and read back afterwards.",
   "author": "Marcus Vinícius de Lima (holding)",
   "license": "MIT",

@@ -79,7 +79,7 @@ into her mind (ADR 0077).
 | `403 a2a_is_the_only_external_door` | you asked for a path that is not the door | fix the caller — never hunt for another route |
 | `403` with a Cloudflare 1010 body | your User-Agent is the library default | set a named UA |
 | `202` + task envelope | she accepted the work | **not an error** — follow the task (see `queue-and-tasks.md`) |
-| `5xx` / connection error | door or origin down | probe `lab.status` (5 s): alive ⇒ `lucens_busy`, else `lucens_unreachable` |
+| `5xx` / connection error | door or origin down | probe `GET {base}/api/lab/status` (5 s): alive ⇒ `lucens_busy`, else `lucens_unreachable` |
 | `{"ok": false, "error": …}` | a named refusal or failure | surface the name verbatim; never substitute a result |
 | empty `reply` and empty `transcript` | her floor chose silence | `lucens_floor_silent` — report it as an absence |
 

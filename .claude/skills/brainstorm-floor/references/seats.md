@@ -113,6 +113,11 @@ producible — see `record.md`.
 
 ## Presence
 
-A seat is **present** unless a `seat_absent` names it. Invariant 3
-(unanswered questions) applies only to present seats. An absent seat
-does not block the round, and no one writes their position for them.
+A seat is **present** unless a `seat_absent` names it and no valid later
+`seat_rejoin` covers the current end of the floor. Presence is time-aware:
+speech after the absence but before the rejoin's `effective_from_seq` is
+still fabrication; speech at/after that seq is real when the rejoin is
+valid. Invariant 3 (unanswered questions) applies only to present seats.
+An absent seat does not block the round, and no one writes their position
+for them. A rejoin never deletes the absence; it records the authorized
+return. See `protocol.md` §Absence and rejoin.

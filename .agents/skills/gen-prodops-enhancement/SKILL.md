@@ -13,7 +13,7 @@ description: >-
 version: 1.0.0
 ---
 
-# Skill: gen-prodops-enhancement (v2.10.0)
+# Skill: gen-prodops-enhancement (v2.10.1)
 
 **Holding-wide · MANDATORY while armed · core.**
 **Founder, 2026-09-08:** *"sempre que tiver usando outro code assistant, se for ativado o modo

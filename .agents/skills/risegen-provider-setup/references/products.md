@@ -27,9 +27,32 @@ Trae's own `add_custom_model` call to that host, using the in-process Trae sessi
 
 No Trae session token is on disk. Do not call that host from the script.
 
-### Seed script
+### Registering a provider's models (procedure to use)
 
-Run `scripts/seed_trae_cache.py` to populate the local SQLite cache with all gateway models. This is best-effort — Trae's server sync may overwrite.
+Use Trae's own **Settings → Models → Add Model** dialog, driven over the remote-debugging port. It calls the real `add_custom_model`, so the entry is durable. Verified live on 2026-11-15 (Trae 1.107.1, Electron 39) for the nine Tencent models.
+
+```bash
+# Trae started with --remote-debugging-port=9333 and signed in
+node scripts/trae_add_models.mjs --provider tencent --dry-run   # plan: add / rename / skip
+node scripts/trae_add_models.mjs --provider tencent             # apply, then read back
+```
+
+The script reads `GET /v1/models`, keeps rows whose `provider` matches, adds the missing ones, renames the ones that exist without the provider label, and compares Trae's list with the gateway list at the end (exit 1 on any difference). The API key comes from `~/.risegen/credentials.json` and is never printed.
+
+Facts that cost time to discover:
+
+- The remote-debug target is the `solo-lite.html` page (title `Agent`). Do not hunt for the model service object: the renderer exposes only an IPC proxy that answers any method name, and `addCustomModel` found that way fails with `Method not found`.
+- The model picker footer **Add Model** navigates to Settings → Models. That page has its own **Add Model** button, then **Custom Model** opens the form.
+- Use real mouse events (`Input.dispatchMouseEvent`) and `Input.insertText`. A synthetic `element.click()` does not open the picker portal.
+- The form has no description field. Put the provider in **Display Name** (max 64 chars): `RiseGen · Tencent · {id}`.
+- The default **Test and Add** sends one chat request with an `image_url` part. The gateway answers 422 `unsupported_content_part` for text-only models, which is the probe failing, not the model. Use **Save Directly**.
+- Editing a model: pencil icon in the Actions column; an empty API key field keeps the current key; the save button is **Save Model**.
+- A provider's ids can collide with other providers' labels (for example `kimi/kimi-k3` next to `kimi-k3`). Match the exact row text.
+- Re-run `GET /v1/models` first: the gateway list is the source of truth and changes.
+
+### Seed script (fallback only)
+
+`scripts/seed_trae_cache.py` populates the local SQLite cache with all gateway models. Best-effort: Trae's server sync may overwrite it. Prefer the procedure above.
 
 ## Generic OpenAI SDK or curl
 

@@ -54,11 +54,14 @@ before closing the incident.
 - Memory-bank for non-trivial work.
 - Stable names over volatile addresses (DDNS / LAN aliases — never an IP as durable identity, and never a live request to an IP literal when a canonical hostname exists).
 - Micro-specs: absolute host paths + secret key names (\`HOST_SUDO_PASSWORD\`, …).
-- Search secrets before asking the founder for passwords.
+- Search secrets before asking the founder for passwords; verify secret presence with key-only/boolean/redacted output, never secret values.
 - Never substitute a nearby subject for the one the requester named; an empty or partial resolver result is *not found in that layer*, and an unresolved target stops side-effecting work (harness-enforced, not prompt-enforced).
 - Shared infra SoT: \`lakenbeach/holding-shared-infra\` + skill \`shared-infra-sot\` (not chat memory).
 - Set/scope membership comes from the product's own domain model, never a backend's grouping (areas, rooms, tags).
 - Never report an effect from the actor's own success signal — read the affected state back independently.
+- A named authority ref/commit/path is the only tree: verify and read the exact authority; a convenient stale checkout or cache is not evidence.
+- Reconnaissance requires a fresh repository anchor: verify path, HEAD, worktree status and upstream freshness; stale/ambiguous means refetch or use a clean worktree and report the verified commit.
+- Concurrent writers never share a scope: a silent executor is not a finished one — never dispatch a second writer into the same tree before the first verifiably finishes; parallelize by disjoint scopes only.
 - A recurrence of a known failure family is a detection defect first: add the missing measurement before fixing the new symptom.
 
 **Depth (open only when needed):** skill \`references/matrix-layers/\` and \`references/lessons/\`.

@@ -1,6 +1,7 @@
 ---
 name: life-assistant-council
-description: Convene the Life Assistant Council — MoE-gated deliberation ("all hear,
+description: >-
+  Convene the Life Assistant Council — MoE-gated deliberation ("all hear,
   few speak") by 12 world-class seats for envisioning, planning, researching and
   evolving personal digital assistants beyond the Alexa / Siri / Gemini
   generation into true life assistants — companions that accompany a person

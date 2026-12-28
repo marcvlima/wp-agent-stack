@@ -1,6 +1,7 @@
 ---
 name: agentic-development-council
-description: Convene the Agentic Development Council — MoE-gated deliberation ("all
+description: >-
+  Convene the Agentic Development Council — MoE-gated deliberation ("all
   hear, few speak") by 12 world-class seats on code assistants, AI coworkers and
   agentic software engineering: harness and agent-loop (ACI) design, context
   engineering, spec-driven development, codebase retrieval, long-horizon

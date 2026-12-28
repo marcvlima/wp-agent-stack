@@ -3,7 +3,7 @@
   "name": "ai-assistant-council",
   "displayName": "AI Assistant Council — MoE-Gated Assistant & Applied-AI Deliberation",
   "packageId": "@holding-central-ai-assets/ai-assistant-council",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "16 seats, MoE-gated 'all hear, few speak' deliberation for AI assistant product, platform and applied-AI decisions. Roster: real-time voice pipeline, LLM serving & prefill cache, orchestration harness, conversational UX, grounding & safety, edge performance & portability, speech technologies, evaluation & benchmarks, reliability operations, product strategy & market, frontier research & scaling, generative media, retrieval & knowledge (RAG/memory/provenance), interpretability & model-behavior science, human-AI adoption & work design, and AI governance & compliance. The founder holds the final word.",
   "author": "Holding Central",
   "license": "UNLICENSED",

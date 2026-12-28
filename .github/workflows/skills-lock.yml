@@ -1,0 +1,23 @@
+# Proves that the committed skills are the ones apm.lock.yaml records.
+# A skill is changed in holding-central-ai-assets, never here; updates come
+# from `scripts/apm_update_consumer.py` of that repository.
+name: skills-lock
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 9 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  skills-lock:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: python3 scripts/skills_lock_check.py

@@ -66,12 +66,24 @@ Terminal: `completed`, `failed`, `canceled`, `rejected`. Active: the first three
 ## 5. Three ways to get the result
 
 1. **`task.get`** (`task_id`; `job_id` also accepted) — the envelope plus `result`/`error`. The
-   alias of `job.status`. Poll it every ~3 s. **Fall back to `job.status` on `unknown_operation`**
+   alias of `job.status`. A single read — **never a loop** (conformance point 13). **Fall back to `job.status` on `unknown_operation`**
    so a client also works against a door that predates the newer name.
-2. **`task.stream`** (`task_id`) — SSE: a `task.status` event on every state change, a `heartbeat`
-   every 15 s, `stream.done` at a terminal state.
+2. **`task.stream`** (`task_id`) — SSE, the way to wait: a `task.status` event on every state
+   change (the door emits on a change — a condition per task notified by every transition; only the heartbeat is a timer), a `heartbeat` every 15 s, `stream.done` at a terminal state. `POST {base}/a2a` with
+   `{"op":"task.stream","params":{"task_id":…}}` and `Accept: text/event-stream`; parse the `data:`
+   lines. On `stream.done`, read `task.get` ONCE for the result. If the stream errors, do that one
+   read as the fallback — a task still active after it is the named absence `lucens_stream_lost`.
+   The REST streams beside it (`Authorization: Bearer`, SSE, heartbeat 15 s):
+   `GET {base}/api/queue/stream` (`queue.changed`: foreground/background envelopes),
+   `GET {base}/api/lab/status/stream`, `GET {base}/api/lab/hand/stream`. A single status read is
+   `GET {base}/api/lab/status` (the `lab.status` op no longer exists, ADR 0040).
 3. **`task.push_config`** (`task_id`, `url`) — a webhook; on every state change her door POSTs the
    envelope to `url`, best-effort, 5 s timeout, never raising.
+
+**The queue itself is a stream too:** `GET /api/queue/stream` (SSE) answers a `queue.changed` frame
+`{foreground: [envelope…], background: [envelope…], ts}` — the current queue first, then one per
+change, no `result` in an envelope — plus a `heartbeat` every 15 s. `GET /api/lab/status/stream`
+does the same for the lab's status. `GET /a2a` lists both under `streams`. Never poll a list.
 
 `task.list` (`state`, `kind`, `limit`) lists her durable inbox.
 `task.cancel` (`task_id`, `caller`) is refused unless `caller` equals the task's own caller, or is
@@ -119,11 +131,11 @@ both slices. That is what "additive" means here.
 ```
 POST /a2a {op, params{…, caller}}
   → 401/403           → named absence (unauthorized)
-  → 5xx / conn error  → probe lab.status (5s): 200 ⇒ busy, else unreachable
+  → 5xx / conn error  → probe GET {base}/api/lab/status (5s): 200 ⇒ busy, else unreachable
   → 200 or 202:
       payload.state active AND payload.task_id present?
-        → poll task.get every poll_s (default 3s), heartbeat log every 30s naming
-          state + queue_position, UNBOUNDED unless a cap is configured
+        → follow task.stream (SSE), log task.status/heartbeat naming state +
+          queue_position, UNBOUNDED unless a cap is configured, then task.get ONCE
             → cap hit          → absence lucens_wait_exhausted{last_state, queue_position}
             → terminal failed/canceled/rejected → absence naming the reason
             → completed        → payload = envelope; result carries the answer

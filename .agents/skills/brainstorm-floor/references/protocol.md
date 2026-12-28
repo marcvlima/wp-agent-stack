@@ -29,7 +29,7 @@ Every line of `floor.jsonl` is one JSON object with exactly these keys:
 | `author_kind` | string | `council` \| `individual` \| `host` |
 | `type` | string | see tables below |
 | `body` | string | the manifestation, verbatim |
-| `addressed_to` | [string] | seat ids; required on `question` and `seat_absent` |
+| `addressed_to` | [string] | seat ids; required on `question`, `seat_absent`, and `seat_rejoin` |
 | `answers` | [int] | `seq`s this entry answers (questions, research requests, objections) |
 | `requested_by` | string | seat id; required on `research_result`; empty otherwise |
 | `refs` | [int] | `seq`s cited (required on `decision`: seat entries) |
@@ -49,10 +49,41 @@ or a "private note" is a side channel and a violation of invariant 2.
 | `protocol` | any | a protocol act that is not a deliberation (warning, round-not-closed, …) |
 | `record` | close | the close: outcome, citations to seat `seq`s, and `escalated_to_ratifier` when there is no convergence |
 | `seat_absent` | any | named absence; `addressed_to` is the missing seat; body contains the reason. Protocol act, not a position. |
+| `seat_rejoin` | any | authorized return after a `seat_absent`; `addressed_to` is the returning seat; body carries `effective_from_seq:<n>` and `authorized_by:<name>` as same-line tokens. Protocol act, not a position. |
 
 A host `position`, `support`, `objection`, `decision`, or `research_request`
 is rejected at `post` and named by `verify` (`host_verb_violation`,
 `host_research_request`, `host_authored_decision`).
+
+### Absence and rejoin
+
+`seat_absent` is true of the moment it records and is never rewritten or
+deleted. If the same seat later really returns with authorization, the host
+appends `seat_rejoin`; append-only means the absence remains visible. The
+rejoin body must carry these line tokens (the value on the same line as the
+key; they may be on separate lines from each other):
+
+```
+effective_from_seq: <seq at which the seat's real presence became effective>
+authorized_by: <name of the person or authority who authorized continuation>
+```
+
+`effective_from_seq` must be after the `seat_absent` seq. Speech after the
+absence but before that effective seq is still `fabricated_seat`; speech at
+or after it is covered, even when the rejoin itself is scribed later. The
+late scribing is visible because the rejoin has its own `seq` and timestamp.
+
+A validly rejoined seat counts as present at end-of-floor derivation:
+unanswered questions addressed while it was present still block close, its
+`support`/`objection` count in consensus derivation, and `record.md` renders
+its real manifestations rather than the stale absence line.
+
+Verifier limit: `verify` checks floor consistency, not oracle truth. It can
+prove that a rejoin names a prior absence, carries both tokens, has a coherent
+effective seq, and covers later speech. It cannot prove that the named
+authorizer truly authorized the return. The mitigation is procedural, not
+cryptographic: the rejoin is visible, names `authorized_by`, and any tension
+recorded on the floor remains in the append-only record.
 
 ## Seat types
 
@@ -133,6 +164,13 @@ A second `close` is refused. `reclose --reason … --outcome …` supersedes
 a defective close on the record (protocol entry + new `record` entry;
 `record.md` rewritten; nothing deleted) and runs the same refusal.
 
+If close is blocked because a seat really returned after a named absence but
+the floor still calls the post-return speech `fabricated_seat`, the lawful
+resolution is to append the missing `seat_rejoin` (with the true effective
+seq and named authorizer) and then run `verify`/`close` again. Do not close
+over a red verify, do not invent a successor floor to escape the append-only
+record, and do not rewrite the absence.
+
 ## The round brief (invariant 1)
 
 `round-brief --dir D --round N` is a **pure function of `floor.jsonl`**:
@@ -148,7 +186,9 @@ research result, or another seat's position is isolated deliberation.
 `pending --dir D` lists:
 
 - unanswered `question`s (no later entry `answers` that `seq`) whose
-  `addressed_to` includes a present seat
+  `addressed_to` includes a seat present at end-of-floor and already present
+  at the question's seq (a valid rejoin can restore that end-of-floor
+  presence)
 - open `research_request`s (no later `research_result` that `answers`
   that `seq`)
 
@@ -188,3 +228,27 @@ cites the supporting `seq`s, and does not invent a host ranking.
 
 A third seat that never spoke would have been a `seat_absent` with a
 named reason — not a paragraph "they would have agreed".
+
+## Delivery to a seat behind her door (inline budget)
+
+`round-brief` prints its measured size on stderr every time
+(`brief_bytes=N inline_budget_bytes=B`) and takes `--inline-budget-bytes`
+(default 166000). A brief above the budget is **refused by name**, exit 2:
+`brief_exceeds_inline_budget {"bytes": N, "budget": B}` — never truncated,
+never summarised.
+
+Delivery rule for a seat reached through her door:
+
+- the brief goes **INLINE** in the request;
+- a file handed to her must be at most the tool-result cap
+  (`LUCENS_TOOL_RESULT_MAX_CHARS` = 6 000 chars: a longer file is read in
+  6 000-char fragments, never accumulated); anything larger goes inline;
+- above the inline budget the host **splits by round**: it sends the delta
+  since that seat's last brief, the previous brief acknowledged by its `seq`,
+  and records a host `protocol` entry naming the split (as floor
+  20261001T172859Z-b seq 66 did);
+- the host records the bytes sent and answered/void per round; the size of the
+  round-3 brief is the first sample.
+
+Measured sizes (2026-10-01): 19, 86, 100 and 161 KB inline answered; a 210 KB
+file void; 258 KB inline silent.

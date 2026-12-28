@@ -1,3 +1,10 @@
+---
+name: risegen-provider-setup
+description: >-
+  Procedure for any code assistant to configure RiseGen AI as an inference provider in IDEs,
+  SDKs, and other products.
+---
+
 # risegen-provider-setup — configure RiseGen AI as a provider
 
 Configures RiseGen AI as an inference provider in code assistants, IDEs, and SDKs. The credential comes from `risegen-access-keys` Family A.
@@ -24,10 +31,12 @@ See [references/gateway.md](references/gateway.md) for the full gateway contract
 
 ## Scripts
 
-- `scripts/seed_trae_cache.py` — seeds the Trae IDE local SQLite cache with RiseGen models. Best-effort; Trae's server sync may overwrite.
+- `scripts/trae_add_models.mjs` — **the procedure for Trae**: registers the gateway models of one provider (`--provider tencent`) through Trae's own Add Model dialog over the remote-debugging port (durable `add_custom_model`), labels them `RiseGen · <Provider> · <id>`, and reads the result back against `GET /v1/models`. Details and gotchas in `references/products.md`.
+- `scripts/seed_trae_cache.py` — seeds the Trae IDE local SQLite cache with RiseGen models. Fallback only; best-effort, Trae's server sync may overwrite.
 
 ## Rules
 
 - Never write a raw API key into a skill file, a committed log, or a chat transcript.
 - Never fall back to localhost or an IP as the product base.
 - Always re-fetch `GET /v1/models` before telling a user which model ids are available.
+- For Trae, never reverse-engineer its internal model service and never write the sqlite cache as the durable record. Use `scripts/trae_add_models.mjs`, and verify by reading Trae's list back against the gateway list.

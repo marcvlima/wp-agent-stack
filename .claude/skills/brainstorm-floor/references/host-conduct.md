@@ -24,6 +24,13 @@ speak, with a seat id and a named reason. It is not a position, not a
 vote, and not a substitute contribution. It is how invariant 8 is kept
 without fabricating a voice. See `seats.md` for Lucens's five names.
 
+`seat_rejoin` is the paired protocol act when the seat really returns
+with authorization after that absence. It is addressed to the returning
+seat and its body must carry `effective_from_seq:<n>` and
+`authorized_by:<name>` as same-line tokens. It never erases or rewrites
+the absence; it is a later, visible floor entry. If it is scribed late,
+that lateness is visible in its own `seq` and timestamp.
+
 Everything else is a protocol violation `verify` names
 `host_verb_violation`. Above all:
 
@@ -96,6 +103,32 @@ recording that the previous close was superseded and why, rewrites
 runs the same derived-outcome refusal as `close`. The correction is
 itself on the record.
 
+## Authorized return after an absence
+
+When a seat was absent because invocation failed, and the founder (or
+another named authority) then authorizes continuation and the seat really
+speaks through its proper door, the correct repair is a visible
+`seat_rejoin`, not a rewrite and not closing over a red verify:
+
+```text
+effective_from_seq: 20
+authorized_by: founder
+```
+
+The effective seq is the first floor seq at which the seat's real presence
+became effective. Speech after the absence but before that seq remains
+`fabricated_seat`; speech at or after it is covered. A validly rejoined
+seat counts as present for end-of-floor consensus and is rendered by its
+real manifestations in `record.md`.
+
+Be honest about the verifier's limit: it validates consistency, not oracle
+truth. It cannot know whether the named authorizer truly authorized the
+return. The mitigation is procedural: the rejoin is visible on the
+append-only floor, it names `authorized_by`, and any recorded tension about
+the return remains available for review. A host who knowingly scribes a
+false rejoin is lying on the record; the verifier cannot convert that lie
+into truth.
+
 ## Anti-patterns (concrete)
 
 Each of these has happened in spirit. Each is a failed floor.
@@ -146,7 +179,14 @@ Each of these has happened in spirit. Each is a failed floor.
 11. **One `cross` round because "they already agree".** Invariant 7 is a
     floor, not a target. Two distinct `cross` rounds, then `converge`.
 
-12. **Facts pack that is a recommendation.** "Fact: we should move the
+12. **Closing over a real return as if it were fabrication.** Lucens was
+    correctly absent at seq 4, the founder supplied authorization, and she
+    really spoke at seq 20. The host either writes her off as fabricated
+    forever or closes despite red verify. Both are protocol failures. Append
+    `seat_rejoin` with the true effective seq and `authorized_by`; leave the
+    absence intact.
+
+13. **Facts pack that is a recommendation.** "Fact: we should move the
     check to the writer." That is a position. A fact is "verify failed
     at 14:12Z with key `correction`; process_fix passed at 06:32Z with
     key `item`" and the justification for quoting those two lines.
