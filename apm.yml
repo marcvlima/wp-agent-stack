@@ -20,7 +20,7 @@ dependencies:
     - marcvlima/holding-central-ai-assets/sdd-session-scope#sdd-session-scope-v1.0.0
     - marcvlima/holding-central-ai-assets/session-handoff#session-handoff-v1.3.0
     - marcvlima/holding-central-ai-assets/gen-session-recovery#gen-session-recovery-v1.1.0
-    - marcvlima/holding-central-ai-assets/agent-self-evolution#agent-self-evolution-v1.23.0
+    - marcvlima/holding-central-ai-assets/agent-self-evolution#agent-self-evolution-v1.24.0
     - marcvlima/holding-central-ai-assets/rdp-session-preservation#rdp-session-preservation-v1.1.0
     - marcvlima/holding-central-ai-assets/risegen-provider-setup#risegen-provider-setup-v1.1.1
     - marcvlima/holding-central-ai-assets/risegen-access-keys#risegen-access-keys-v1.0.1
