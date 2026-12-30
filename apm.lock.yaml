@@ -140,8 +140,8 @@ dependencies:
 - repo_url: marcvlima/holding-central-ai-assets
   name: agent-self-evolution
   host: github.com
-  resolved_commit: ba76220f4c7c3de3634541919d297060b2c50729
-  resolved_ref: agent-self-evolution-v1.24.0
+  resolved_commit: 7e06e88f9a06d2836c916534279f0d5e82774958
+  resolved_ref: agent-self-evolution-v1.24.1
   version: unknown
   virtual_path: agent-self-evolution
   is_virtual: true
@@ -200,6 +200,7 @@ dependencies:
   - .agents/skills/agent-self-evolution/references/lessons/2026-12-25-secret-value-echoed-by-verification.md
   - .agents/skills/agent-self-evolution/references/lessons/2026-12-25-stale-authority-copy-used-as-evidence.md
   - .agents/skills/agent-self-evolution/references/lessons/2026-12-29-recorded-copy-is-not-actor-input.md
+  - .agents/skills/agent-self-evolution/references/lessons/2026-12-30-unbounded-active-delegation.md
   - .agents/skills/agent-self-evolution/references/lessons/INDEX.md
   - .agents/skills/agent-self-evolution/references/matrix-always-on.md
   - .agents/skills/agent-self-evolution/references/matrix-layers/actor-roles.md
@@ -267,6 +268,7 @@ dependencies:
   - .claude/skills/agent-self-evolution/references/lessons/2026-12-25-secret-value-echoed-by-verification.md
   - .claude/skills/agent-self-evolution/references/lessons/2026-12-25-stale-authority-copy-used-as-evidence.md
   - .claude/skills/agent-self-evolution/references/lessons/2026-12-29-recorded-copy-is-not-actor-input.md
+  - .claude/skills/agent-self-evolution/references/lessons/2026-12-30-unbounded-active-delegation.md
   - .claude/skills/agent-self-evolution/references/lessons/INDEX.md
   - .claude/skills/agent-self-evolution/references/matrix-always-on.md
   - .claude/skills/agent-self-evolution/references/matrix-layers/actor-roles.md
@@ -334,20 +336,21 @@ dependencies:
     .agents/skills/agent-self-evolution/references/lessons/2026-12-25-secret-value-echoed-by-verification.md: sha256:c79b47a8338cd2515bfb7330bd85cbbbe88e61fe8e714d2bdc26416388bbdc14
     .agents/skills/agent-self-evolution/references/lessons/2026-12-25-stale-authority-copy-used-as-evidence.md: sha256:4ec2c632bea8a47150cf3b696ea0407ef86d37efcf587c668d84a7f954690796
     .agents/skills/agent-self-evolution/references/lessons/2026-12-29-recorded-copy-is-not-actor-input.md: sha256:a050f3af84d0d5daae1cef1b59e085ab3cab7626e05a310cc063954410aeecd1
-    .agents/skills/agent-self-evolution/references/lessons/INDEX.md: sha256:fe448ad53399679e8a83fe6578b2054008f92ba4cc478f097b2c6e6f5e86efc9
-    .agents/skills/agent-self-evolution/references/matrix-always-on.md: sha256:53537b23b49004aa149e80dce32f40a5e4c24da272d18a6cba21a1d6548e649a
+    .agents/skills/agent-self-evolution/references/lessons/2026-12-30-unbounded-active-delegation.md: sha256:eef6a4883f988dc9a7802daf4cdb4387e599b758ccad35a4c0377284b76c983a
+    .agents/skills/agent-self-evolution/references/lessons/INDEX.md: sha256:1d03d8fbbdafa0d713a9e1f0e3e7c1ed5be0f9535ef5f2bdeb5ad5e29a32f8d9
+    .agents/skills/agent-self-evolution/references/matrix-always-on.md: sha256:e97d06a331ab898e5e2d64956c637fc4134f60b0de1afa4b8917daab471c1b26
     .agents/skills/agent-self-evolution/references/matrix-layers/actor-roles.md: sha256:d1f411102930a8ff78b2a6162a47cd630140c8f83bceb9cf228f024c604c89db
     .agents/skills/agent-self-evolution/references/matrix-layers/conclave-intake.md: sha256:3109fa976cc2d24505f9f4f094ae02ae1fab5d978f2e48d7750e847b00123c8c
     .agents/skills/agent-self-evolution/references/matrix-layers/configuration-resolution.md: sha256:ebf960b13372c069c5ca51c56053e46faca972ce80385d9639f04b1bb9e716d8
     .agents/skills/agent-self-evolution/references/matrix-layers/diagnosis-and-network.md: sha256:85c921bcadd8bf065858d96602a42b49494722d0fb058473977bedeb8e12ae98
     .agents/skills/agent-self-evolution/references/matrix-layers/git-and-delivery.md: sha256:437c4342388388ae5123437f022a8f72c06afce329a97742bffcb643a18f6a05
-    .agents/skills/agent-self-evolution/references/matrix-layers/plans-and-micro-specs.md: sha256:f09160aa2f1efbd90d24870af04bc08b5ac22221ef82f243fd1e736c4401c6da
+    .agents/skills/agent-self-evolution/references/matrix-layers/plans-and-micro-specs.md: sha256:9a1e6c34077bbf658708b731a116501e100fd63403d24483e91c2ddd9161c956
     .agents/skills/agent-self-evolution/references/matrix-layers/secrets-and-host-access.md: sha256:c2067f8638f22954bb4ecb73e016d1365143f337424bc1de89fe8b1ca78e0087
     .agents/skills/agent-self-evolution/references/matrix-layers/unique-service-chrome.md: sha256:50707511fb2cce4ec0f9609cfc5580a754c4f512fd537a180ce6ffd94577bc10
     .agents/skills/agent-self-evolution/references/protocol.md: sha256:522bc6cdd5a0b3f9a1b8134a2a71c2f99a0395e473e59a347edef17b861de8f4
     .agents/skills/agent-self-evolution/references/reconcile.md: sha256:41b47a751ea802104a7d942ab50595983f66de62d5a3d0e0eb7eaf26f150c196
     .agents/skills/agent-self-evolution/scripts/reconcile-agents-matrix.sh: sha256:26c64bb2f4d7ee1a2b522ae98165da300f29f1f66b72e6200da44d3b8f830b36
-    .agents/skills/agent-self-evolution/skill.json: sha256:34f20810de7490a6bb0382635e2bad72486c63a2a0ab26e1a87590a4f4aad24e
+    .agents/skills/agent-self-evolution/skill.json: sha256:82a74f9f1eab072692ed7a0182e4c846a44c4eb6af7260d1dfbfb0bf0540c2a8
     .claude/skills/agent-self-evolution/SKILL.md: sha256:d186a3b35e0584c6ea9ae1541234c7bd23ba9a44669d292a6ab00e5e7e7e8793
     .claude/skills/agent-self-evolution/failures/T-101.md: sha256:ece824f3250ba54acf302549735ea7559ca4688c0067127962a1a110e089c653
     .claude/skills/agent-self-evolution/failures/T-102.md: sha256:abb6cc7bc63bfcb302d9c15fc86fe3ef3825872b87f672510cdcf8e0255f35d8
@@ -400,21 +403,22 @@ dependencies:
     .claude/skills/agent-self-evolution/references/lessons/2026-12-25-secret-value-echoed-by-verification.md: sha256:c79b47a8338cd2515bfb7330bd85cbbbe88e61fe8e714d2bdc26416388bbdc14
     .claude/skills/agent-self-evolution/references/lessons/2026-12-25-stale-authority-copy-used-as-evidence.md: sha256:4ec2c632bea8a47150cf3b696ea0407ef86d37efcf587c668d84a7f954690796
     .claude/skills/agent-self-evolution/references/lessons/2026-12-29-recorded-copy-is-not-actor-input.md: sha256:a050f3af84d0d5daae1cef1b59e085ab3cab7626e05a310cc063954410aeecd1
-    .claude/skills/agent-self-evolution/references/lessons/INDEX.md: sha256:fe448ad53399679e8a83fe6578b2054008f92ba4cc478f097b2c6e6f5e86efc9
-    .claude/skills/agent-self-evolution/references/matrix-always-on.md: sha256:53537b23b49004aa149e80dce32f40a5e4c24da272d18a6cba21a1d6548e649a
+    .claude/skills/agent-self-evolution/references/lessons/2026-12-30-unbounded-active-delegation.md: sha256:eef6a4883f988dc9a7802daf4cdb4387e599b758ccad35a4c0377284b76c983a
+    .claude/skills/agent-self-evolution/references/lessons/INDEX.md: sha256:1d03d8fbbdafa0d713a9e1f0e3e7c1ed5be0f9535ef5f2bdeb5ad5e29a32f8d9
+    .claude/skills/agent-self-evolution/references/matrix-always-on.md: sha256:e97d06a331ab898e5e2d64956c637fc4134f60b0de1afa4b8917daab471c1b26
     .claude/skills/agent-self-evolution/references/matrix-layers/actor-roles.md: sha256:d1f411102930a8ff78b2a6162a47cd630140c8f83bceb9cf228f024c604c89db
     .claude/skills/agent-self-evolution/references/matrix-layers/conclave-intake.md: sha256:3109fa976cc2d24505f9f4f094ae02ae1fab5d978f2e48d7750e847b00123c8c
     .claude/skills/agent-self-evolution/references/matrix-layers/configuration-resolution.md: sha256:ebf960b13372c069c5ca51c56053e46faca972ce80385d9639f04b1bb9e716d8
     .claude/skills/agent-self-evolution/references/matrix-layers/diagnosis-and-network.md: sha256:85c921bcadd8bf065858d96602a42b49494722d0fb058473977bedeb8e12ae98
     .claude/skills/agent-self-evolution/references/matrix-layers/git-and-delivery.md: sha256:437c4342388388ae5123437f022a8f72c06afce329a97742bffcb643a18f6a05
-    .claude/skills/agent-self-evolution/references/matrix-layers/plans-and-micro-specs.md: sha256:f09160aa2f1efbd90d24870af04bc08b5ac22221ef82f243fd1e736c4401c6da
+    .claude/skills/agent-self-evolution/references/matrix-layers/plans-and-micro-specs.md: sha256:9a1e6c34077bbf658708b731a116501e100fd63403d24483e91c2ddd9161c956
     .claude/skills/agent-self-evolution/references/matrix-layers/secrets-and-host-access.md: sha256:c2067f8638f22954bb4ecb73e016d1365143f337424bc1de89fe8b1ca78e0087
     .claude/skills/agent-self-evolution/references/matrix-layers/unique-service-chrome.md: sha256:50707511fb2cce4ec0f9609cfc5580a754c4f512fd537a180ce6ffd94577bc10
     .claude/skills/agent-self-evolution/references/protocol.md: sha256:522bc6cdd5a0b3f9a1b8134a2a71c2f99a0395e473e59a347edef17b861de8f4
     .claude/skills/agent-self-evolution/references/reconcile.md: sha256:41b47a751ea802104a7d942ab50595983f66de62d5a3d0e0eb7eaf26f150c196
     .claude/skills/agent-self-evolution/scripts/reconcile-agents-matrix.sh: sha256:26c64bb2f4d7ee1a2b522ae98165da300f29f1f66b72e6200da44d3b8f830b36
-    .claude/skills/agent-self-evolution/skill.json: sha256:34f20810de7490a6bb0382635e2bad72486c63a2a0ab26e1a87590a4f4aad24e
-  content_hash: sha256:ed7e15ec9cdff6b341df44718c2468561565b2aaab82474d0df7147e95cf41fb
+    .claude/skills/agent-self-evolution/skill.json: sha256:82a74f9f1eab072692ed7a0182e4c846a44c4eb6af7260d1dfbfb0bf0540c2a8
+  content_hash: sha256:a6839ea71d6e9641ed643504ae6c981e3465c10841c6d52d6ba25fa6123d8c45
 - repo_url: marcvlima/holding-central-ai-assets
   name: rdp-session-preservation
   host: github.com
@@ -2184,13 +2188,22 @@ deployments:
   content_hash: sha256:a050f3af84d0d5daae1cef1b59e085ab3cab7626e05a310cc063954410aeecd1
 - kind: project-relative
   target: agent-skills
+  value: .agents/skills/agent-self-evolution/references/lessons/2026-12-30-unbounded-active-delegation.md
+  runtime: null
+  scope: project
+  owners:
+  - marcvlima/holding-central-ai-assets/agent-self-evolution
+  active_owner: marcvlima/holding-central-ai-assets/agent-self-evolution
+  content_hash: sha256:eef6a4883f988dc9a7802daf4cdb4387e599b758ccad35a4c0377284b76c983a
+- kind: project-relative
+  target: agent-skills
   value: .agents/skills/agent-self-evolution/references/lessons/INDEX.md
   runtime: null
   scope: project
   owners:
   - marcvlima/holding-central-ai-assets/agent-self-evolution
   active_owner: marcvlima/holding-central-ai-assets/agent-self-evolution
-  content_hash: sha256:fe448ad53399679e8a83fe6578b2054008f92ba4cc478f097b2c6e6f5e86efc9
+  content_hash: sha256:1d03d8fbbdafa0d713a9e1f0e3e7c1ed5be0f9535ef5f2bdeb5ad5e29a32f8d9
 - kind: project-relative
   target: agent-skills
   value: .agents/skills/agent-self-evolution/references/matrix-always-on.md
@@ -2199,7 +2212,7 @@ deployments:
   owners:
   - marcvlima/holding-central-ai-assets/agent-self-evolution
   active_owner: marcvlima/holding-central-ai-assets/agent-self-evolution
-  content_hash: sha256:53537b23b49004aa149e80dce32f40a5e4c24da272d18a6cba21a1d6548e649a
+  content_hash: sha256:e97d06a331ab898e5e2d64956c637fc4134f60b0de1afa4b8917daab471c1b26
 - kind: project-relative
   target: agent-skills
   value: .agents/skills/agent-self-evolution/references/matrix-layers/actor-roles.md
@@ -2253,7 +2266,7 @@ deployments:
   owners:
   - marcvlima/holding-central-ai-assets/agent-self-evolution
   active_owner: marcvlima/holding-central-ai-assets/agent-self-evolution
-  content_hash: sha256:f09160aa2f1efbd90d24870af04bc08b5ac22221ef82f243fd1e736c4401c6da
+  content_hash: sha256:9a1e6c34077bbf658708b731a116501e100fd63403d24483e91c2ddd9161c956
 - kind: project-relative
   target: agent-skills
   value: .agents/skills/agent-self-evolution/references/matrix-layers/secrets-and-host-access.md
@@ -2307,7 +2320,7 @@ deployments:
   owners:
   - marcvlima/holding-central-ai-assets/agent-self-evolution
   active_owner: marcvlima/holding-central-ai-assets/agent-self-evolution
-  content_hash: sha256:34f20810de7490a6bb0382635e2bad72486c63a2a0ab26e1a87590a4f4aad24e
+  content_hash: sha256:82a74f9f1eab072692ed7a0182e4c846a44c4eb6af7260d1dfbfb0bf0540c2a8
 - kind: project-relative
   target: agent-skills
   value: .agents/skills/agentic-development-council
@@ -5244,13 +5257,22 @@ deployments:
   content_hash: sha256:a050f3af84d0d5daae1cef1b59e085ab3cab7626e05a310cc063954410aeecd1
 - kind: project-relative
   target: claude
+  value: .claude/skills/agent-self-evolution/references/lessons/2026-12-30-unbounded-active-delegation.md
+  runtime: null
+  scope: project
+  owners:
+  - marcvlima/holding-central-ai-assets/agent-self-evolution
+  active_owner: marcvlima/holding-central-ai-assets/agent-self-evolution
+  content_hash: sha256:eef6a4883f988dc9a7802daf4cdb4387e599b758ccad35a4c0377284b76c983a
+- kind: project-relative
+  target: claude
   value: .claude/skills/agent-self-evolution/references/lessons/INDEX.md
   runtime: null
   scope: project
   owners:
   - marcvlima/holding-central-ai-assets/agent-self-evolution
   active_owner: marcvlima/holding-central-ai-assets/agent-self-evolution
-  content_hash: sha256:fe448ad53399679e8a83fe6578b2054008f92ba4cc478f097b2c6e6f5e86efc9
+  content_hash: sha256:1d03d8fbbdafa0d713a9e1f0e3e7c1ed5be0f9535ef5f2bdeb5ad5e29a32f8d9
 - kind: project-relative
   target: claude
   value: .claude/skills/agent-self-evolution/references/matrix-always-on.md
@@ -5259,7 +5281,7 @@ deployments:
   owners:
   - marcvlima/holding-central-ai-assets/agent-self-evolution
   active_owner: marcvlima/holding-central-ai-assets/agent-self-evolution
-  content_hash: sha256:53537b23b49004aa149e80dce32f40a5e4c24da272d18a6cba21a1d6548e649a
+  content_hash: sha256:e97d06a331ab898e5e2d64956c637fc4134f60b0de1afa4b8917daab471c1b26
 - kind: project-relative
   target: claude
   value: .claude/skills/agent-self-evolution/references/matrix-layers/actor-roles.md
@@ -5313,7 +5335,7 @@ deployments:
   owners:
   - marcvlima/holding-central-ai-assets/agent-self-evolution
   active_owner: marcvlima/holding-central-ai-assets/agent-self-evolution
-  content_hash: sha256:f09160aa2f1efbd90d24870af04bc08b5ac22221ef82f243fd1e736c4401c6da
+  content_hash: sha256:9a1e6c34077bbf658708b731a116501e100fd63403d24483e91c2ddd9161c956
 - kind: project-relative
   target: claude
   value: .claude/skills/agent-self-evolution/references/matrix-layers/secrets-and-host-access.md
@@ -5367,7 +5389,7 @@ deployments:
   owners:
   - marcvlima/holding-central-ai-assets/agent-self-evolution
   active_owner: marcvlima/holding-central-ai-assets/agent-self-evolution
-  content_hash: sha256:34f20810de7490a6bb0382635e2bad72486c63a2a0ab26e1a87590a4f4aad24e
+  content_hash: sha256:82a74f9f1eab072692ed7a0182e4c846a44c4eb6af7260d1dfbfb0bf0540c2a8
 - kind: project-relative
   target: claude
   value: .claude/skills/agentic-development-council

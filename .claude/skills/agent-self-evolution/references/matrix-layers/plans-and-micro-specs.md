@@ -11,6 +11,20 @@
 | Done when | command + expected output |
 | Evidence path | `dev-host/evidence/TE.3-fw.txt` |
 
+
+## Executor dispatch checkpoint (category `unbounded-active-delegation`)
+
+When a micro-spec delegates execution, the dispatch is incomplete unless it names:
+
+| Field | Required content |
+|---|---|
+| Checkpoint / deadline | when the deciding agent inspects progress |
+| Progress artifact | the file, diff, test result, command output, or other artifact that must advance |
+| Escalation trigger | what happens at a missed checkpoint: disclose cost, ask for exception/replan, or repartition — never a second writer in the same scope |
+| Ownership proof | how finish/death is proven before any takeover |
+
+Process activity, token consumption, and a running test command are liveness facts, not progress.
+
 ## NEVER
 
 - Write only a repo-relative path and expect the agent to “find it on the server.”
